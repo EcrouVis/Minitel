@@ -118,6 +118,8 @@ class TS9347wVRAM{
 		void TLM();
 		void TLA();
 		void CLL();
+		void KRG_w();
+		void CLG_w();
 		void C1X();
 		void CAX();
 		void CCX();

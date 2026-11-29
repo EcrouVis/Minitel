@@ -853,19 +853,21 @@ void TS9347wVRAM::executeCommand(){
 					case 0x0B:
 						this->TLM();
 						break;
-					case 0x02:
-					case 0x03:
-						this->TSM();
-						break;
+					case 0x04:
 					case 0x05:
+					case 0x0C:
+					case 0x0D:
+					case 0x0E:
+					case 0x0F:
 						this->CLL();
 						break;
+					case 0x02:
+					case 0x03:
+						this->KRG_w();
+						break;
+					case 0x06:
 					case 0x07:
 						this->CLS();
-						break;
-					default://0x04 0x06 0x0C 0x0D 0x0E 0x0F
-						this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
-						//printf("error %02X\n",this->Rx[0].load(std::memory_order_relaxed));
 						break;
 				}
 				break;
@@ -883,12 +885,8 @@ void TS9347wVRAM::executeCommand(){
 				this->KRL();
 				break;
 			case 0x60://TSM/CLS
-				if ((this->Rx[0].load(std::memory_order_relaxed)&0x04)==0) this->TSM();
-				else if ((this->Rx[0].load(std::memory_order_relaxed)&0x0D)==0x05) this->CLS();
-				else{
-					//printf("error %02X\n",this->Rx[0].load(std::memory_order_relaxed));
-					this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
-				}
+				if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04)) this->CLS();
+				else this->TSM();
 				break;
 			case 0x70://TSA
 				this->TSA();
@@ -1266,7 +1264,7 @@ void TS9347wVRAM::TBM(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(true)==39){
+			else if ((this->getX(true)&39)==39){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){//not documented
@@ -1300,7 +1298,7 @@ void TS9347wVRAM::TBA(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXa_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(false)==39){
+			else if ((this->getX(false)&39)==39){
 				this->STATUS.fetch_or(this->LXa_MASK,std::memory_order_relaxed);
 			}
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){//not documented
@@ -1340,7 +1338,7 @@ void TS9347wVRAM::KRS(){
 					this->incrementB(true);
 				}
 			}
-			else if (this->getX(true)==39&&((bool)(this->getB(true)&1))){
+			else if ((this->getX(true)&39)==39&&((bool)(this->getB(true)&1))){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			break;
@@ -1408,7 +1406,7 @@ void TS9347wVRAM::KRL(){
 					this->incrementB(true);
 				}
 			}
-			else if (this->getX(true)==39&&b){
+			else if ((this->getX(true)&39)==39&&b){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			
@@ -1449,7 +1447,7 @@ void TS9347wVRAM::TSM(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(true)==39){
+			else if ((this->getX(true)&39)==39){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){
@@ -1492,7 +1490,7 @@ void TS9347wVRAM::TSA(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXa_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(false)==39){
+			else if ((this->getX(false)&39)==39){
 				this->STATUS.fetch_or(this->LXa_MASK,std::memory_order_relaxed);
 			}
 			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
@@ -1505,7 +1503,7 @@ void TS9347wVRAM::TSA(){
 	}
 }
 
-void TS9347wVRAM::CLS(){
+void TS9347wVRAM::CLS(){//timmings not accurate in read mode
 	switch (this->cmd_step){
 		case 0:
 			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
@@ -1515,19 +1513,27 @@ void TS9347wVRAM::CLS(){
 			this->cmd_step++;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
-			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			}
+			else{
+				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			}
 			
 			this->addB(true,3);
 			
-			if (this->incrementX(true)){
+			if ((this->getX(true)&39)==39){
 				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				this->cmd_step++;
 			}
 			else{
 				this->cmd_step=0;
 			}
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
 			break;
 		case 5:
 			this->incrementY(true);
@@ -1561,8 +1567,6 @@ void TS9347wVRAM::TLM(){
 				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
 			}
 			
-			//if (b) this->addB(true,3);
-			//else 
 			this->addB(true,2);
 			
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
@@ -1570,7 +1574,7 @@ void TS9347wVRAM::TLM(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(true)==39){
+			else if ((this->getX(true)&39)==39){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
@@ -1615,7 +1619,7 @@ void TS9347wVRAM::TLA(){
 					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				}
 			}
-			else if (this->getX(false)==39){
+			else if ((this->getX(false)&39)==39){
 				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
 			}
 			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
@@ -1628,7 +1632,7 @@ void TS9347wVRAM::TLA(){
 	}
 }
 
-void TS9347wVRAM::CLL(){
+void TS9347wVRAM::CLL(){//timmings not accurate in read mode
 	switch (this->cmd_step){
 		case 0:
 			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
@@ -1638,23 +1642,98 @@ void TS9347wVRAM::CLL(){
 			this->cmd_step++;
 			break;
 		case 4:
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
-			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
-			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			}
+			else{
+				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->incrementB(true);
+				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			}
 			
 			this->addB(true,2);
 			
-			if (this->incrementX(true)){
+			if ((this->getX(true)&39)==39){
 				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
 				this->cmd_step++;
 			}
 			else{
 				this->cmd_step=0;
 			}
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
 			break;
 		case 6:
+			this->incrementY(true);
+			this->cmd_step=0;
+			break;
+	}
+}
+
+void TS9347wVRAM::KRG_w(){//write only implementation to simplify timmings / read is like TLM
+	switch (this->cmd_step){
+		case 0:
+			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->cmd_step=1;
+			break;
+		default:
+			this->cmd_step++;
+			break;
+		case 5:
+			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->incrementB(true);
+			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->incrementB(true);
+			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			
+			this->addB(true,2);
+			
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+				if (this->incrementX(true)){
+					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+				}
+			}
+			else if ((this->getX(true)&39)==39){
+				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+			}
+			this->late_cmd_end=true;
+			break;
+	}
+}
+
+void TS9347wVRAM::CLG_w(){//write only implementation to simplify timmings
+	switch (this->cmd_step){
+		case 0:
+			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->cmd_step=1;
+			break;
+		default:
+			this->cmd_step++;
+			break;
+		case 6:
+			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->incrementB(true);
+			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->incrementB(true);
+			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			
+			this->addB(true,2);
+			
+			if ((this->getX(true)&39)==39){
+				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+				this->cmd_step++;
+			}
+			else{
+				this->cmd_step=0;
+			}
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
+			break;
+		case 8:
 			this->incrementY(true);
 			this->cmd_step=0;
 			break;
