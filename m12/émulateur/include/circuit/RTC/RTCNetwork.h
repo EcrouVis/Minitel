@@ -2,15 +2,13 @@
 #define RTCNETWORK_H
 #include <functional>
 #include <cmath>
-#ifndef M_PI
-#define M_PI (3.14159265358979323846264338327950288)
-#endif
 #include "circuit/PhoneLine.h"
 #include "encoding.h"
 #include <mutex>
 #include <ixwebsocket/IXWebSocket.h>
 
 #include "desktop/thread_affinity.h"
+#include "compiler/macros.h"
 
 enum PhoneNumberState{
 	NOT_PHONE_NUMBER=0,

@@ -5,14 +5,7 @@
 #include <mutex>
 #include <climits>
 #include <condition_variable>
-
-#if defined(__GNUC__)||defined(__clang__)
-#define M12_LIKELY(x) __builtin_expect(!!(x), 1)
-#define M12_UNLIKELY(x) __builtin_expect(!!(x), 0)
-#else
-#define M12_LIKELY(x) x
-#define M12_UNLIKELY(x) x
-#endif
+#include "compiler/macros.h"
 class Clocks{
 	public:
 		void setPause(bool b){

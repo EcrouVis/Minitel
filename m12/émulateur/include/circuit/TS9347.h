@@ -3,14 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <cstdio>
-
-#ifdef _MSC_VER
-#define M12_FORCE_INLINE __forceinline inline
-#elif defined(__GNUC__)||defined(__clang__)
-#define M12_FORCE_INLINE __attribute__((always_inline)) inline
-#else
-#define M12_FORCE_INLINE
-#endif
+#include "compiler/macros.h"
 const int VRAM_SIZE=32768;
 const int ROM_CHARSET_SIZE=2880;
 const int VIDEO_FRAME_SIZE=(250+2)*(3*40*8+2)/2;

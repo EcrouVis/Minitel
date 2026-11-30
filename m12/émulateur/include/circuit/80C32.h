@@ -2,14 +2,7 @@
 #define M80C32_H
 #include <atomic>
 #include <functional>
-
-#ifdef _MSC_VER
-#define M12_FORCE_INLINE __forceinline inline
-#elif defined(__GNUC__)||defined(__clang__)
-#define M12_FORCE_INLINE __attribute__((always_inline)) inline
-#else
-#define M12_FORCE_INLINE
-#endif
+#include "compiler/macros.h"
 
 const int IRAM_SIZE=256;
 const int SFR_SIZE=128;
