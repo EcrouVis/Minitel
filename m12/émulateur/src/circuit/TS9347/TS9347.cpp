@@ -66,7 +66,7 @@ void TS9347wVRAM::CLKTickIn(){
 	this->main_clk_div=0;
 	
 	this->clk_frame++;
-	if (this->clk_frame>=39936){//312*(40+24)*2
+	if (M12_UNLIKELY(this->clk_frame>=39936)){//312*(40+24)*2
 		this->clk_frame=0;
 		this->n_frame++;
 		if (this->n_frame>=50) {
@@ -76,13 +76,13 @@ void TS9347wVRAM::CLKTickIn(){
 	short n_line=(this->clk_frame>>7)-62;
 	bool Plt40=((this->clk_frame>>1)&0x3F)<40;
 	
-	if (this->clk_frame==0x0A80){
+	if (M12_UNLIKELY(this->clk_frame==0x0A80)){
 		if (!this->vsync_mask) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
 		this->sendVideo(this->VIDEO_OUTPUT);
 	}
-	if (this->clk_frame==0x0B80) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
+	if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
 	
-	if (this->late_cmd_end){
+	if (M12_UNLIKELY(this->late_cmd_end)){
 		this->late_cmd_end=false;
 		this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);//before cmd exec -> delay 0.5T
 	}
