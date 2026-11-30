@@ -229,8 +229,14 @@ void MBSL_4000FH5_5::UC2CPLD(){
 			}
 			else{
 				this->SCON=this->data;
-				if (((bool)(this->data&0x40))&&(this->data&0x07)<6) this->STATUS|=0x04;
-				else this->STATUS&=~0x04;
+				if (((bool)(this->data&0x40))&&(this->data&0x07)<6){
+					this->STATUS|=0x04;
+					if (this->S_out_step==0) this->STATUS|=0x08;
+				}
+				else{
+					this->S_out_step=0;
+					this->STATUS&=~0x0C;
+				}
 			}
 			break;
 		case 0x70:
