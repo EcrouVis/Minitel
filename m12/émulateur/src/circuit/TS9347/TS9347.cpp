@@ -74,111 +74,36 @@ void TS9347wVRAM::CLKTickIn(){
 		}
 	}
 	short n_line=(this->clk_frame>>7)-62;
-	bool Plt40=((this->clk_frame>>1)&0x3F)<40;
+	bool Plt40=(this->clk_frame&0x7E)<(40*2);
 	
-	if (M12_UNLIKELY(this->clk_frame==0x0A80)){
-		if (!this->vsync_mask) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
-		this->sendVideo(this->VIDEO_OUTPUT);
-	}
-	if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
-	
-	if (M12_UNLIKELY(this->late_cmd_end)){
-		this->late_cmd_end=false;
-		this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);//before cmd exec -> delay 0.5T
-	}
-	
-	if (n_line>=0){
-		switch (n_line){
-			case 9:
-			case 19:
-			case 29:
-			case 39:
-			case 49:
-			case 59:
-			case 69:
-			case 79:
-			case 89:
-			case 99:
-			case 109:
-			case 119:
-			case 129:
-			case 139:
-			case 149:
-			case 159:
-			case 169:
-			case 179:
-			case 189:
-			case 199:
-			case 209:
-			case 219:
-			case 229:
-			case 239:
-			case 249:
-				if (Plt40){
-					//UDS LD
-					if((bool)(this->clk_frame&1)){
-						this->loadRowBuffer();
-						if (this->Rx[0].load(std::memory_order_relaxed)==0x95||this->Rx[0].load(std::memory_order_relaxed)==0x99) this->executeCommand();//VSM/VRM
-					}
-					else this->loadUDS();
-				}
-				else{
-					//LD LD
-					this->loadRowBuffer();
-					if((bool)(this->clk_frame&1)){
-						if (this->Rx[0].load(std::memory_order_relaxed)==0x95||this->Rx[0].load(std::memory_order_relaxed)==0x99) this->executeCommand();//VSM/VRM
-					}
-				}
-				break;
-			case 0:
-			case 10:
-			case 20:
-			case 30:
-			case 40:
-			case 50:
-			case 60:
-			case 70:
-			case 80:
-			case 90:
-			case 100:
-			case 110:
-			case 120:
-			case 130:
-			case 140:
-			case 150:
-			case 160:
-			case 170:
-			case 180:
-			case 190:
-			case 200:
-			case 210:
-			case 220:
-			case 230:
-			case 240:
-				if (Plt40){
-					//UDS LD
-					if((bool)(this->clk_frame&1)){
-						this->loadRowBuffer();
-						if (this->Rx[0].load(std::memory_order_relaxed)==0x95||this->Rx[0].load(std::memory_order_relaxed)==0x99) this->executeCommand();//VSM/VRM
-					}
-					else this->loadUDS();
-				}
-				else{
-					//uP
-					if((bool)(this->clk_frame&1)) this->executeCommand();
-				}
-				break;
-			default:
-				if((bool)(this->clk_frame&1)) this->executeCommand();
-				else if (Plt40){
-					this->loadUDS();
-				}
-				break;
+	if((bool)(this->clk_frame&1)){
+		
+		bool exec=this->isBusy();
+		if (n_line>=0){
+			unsigned char l=n_line%10;
+			if (l==9||(l==0&&Plt40)){
+				this->loadRowBuffer();
+				if ((this->Rx[0].load(std::memory_order_relaxed)&0xF0)!=0x90) exec=false;
+			}
 		}
+		if (exec) this->executeCommand();
 	}
 	else{
-		//uP
-		if((bool)(this->clk_frame&1)) this->executeCommand();
+		if (M12_UNLIKELY(this->clk_frame==0x0A80)){
+			if (!this->vsync_mask) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
+			this->sendVideo(this->VIDEO_OUTPUT);
+		}
+		if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
+		
+		if (M12_UNLIKELY(this->late_cmd_end)){
+			this->late_cmd_end=false;
+			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);//before cmd exec -> delay 0.5T
+		}
+		
+		if (n_line>=0){
+			if (Plt40) this->loadUDS();
+			else if ((n_line%10)==9) this->loadRowBuffer();
+		}
 	}
 }
 
@@ -840,96 +765,94 @@ int TS9347wVRAM::pointer2RAMAddress(bool MP){
 }
 
 void TS9347wVRAM::executeCommand(){
-	if (this->isBusy()){
-		switch (this->Rx[0].load(std::memory_order_relaxed)&0xF0){
-			case 0x00://TLM/TSM/CLL/CLS
-				////////////////////////////
-				switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
-					case 0x00:
-					case 0x01:
-					case 0x08:
-					case 0x09:
-					case 0x0A:
-					case 0x0B:
-						this->TLM();
-						break;
-					case 0x04:
-					case 0x05:
-					case 0x0C:
-					case 0x0D:
-					case 0x0E:
-					case 0x0F:
-						this->CLL();
-						break;
-					case 0x02:
-					case 0x03:
-						this->KRG_w();
-						break;
-					case 0x06:
-					case 0x07:
-						this->CLS();
-						break;
-				}
-				break;
-			case 0x20://TLA
-				this->TLA();
-				break;
-			case 0x30://TBM/TBA
-				if (this->Rx[0].load(std::memory_order_relaxed)&0x04) this->TBA();
-				else this->TBM();
-				break;
-			case 0x40://KRS
-				this->KRS();
-				break;
-			case 0x50://KRL
-				this->KRL();
-				break;
-			case 0x60://TSM/CLS
-				if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04)) this->CLS();
-				else this->TSM();
-				break;
-			case 0x70://TSA
-				this->TSA();
-				break;
-			case 0x80://IND
-				this->IND();
-				break;
-			case 0x90://NOP/VRM/VSM
-				switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
-					case 0x00 ... 0x03:
-						this->NOP();
-						break;
-					case 0x04 ... 0x07:
-						this->VRM();
-						break;
-					case 0x08 ... 0x0F:
-						this->VSM();
-						break;
-				}
-				break;
-			case 0xB0://INY
-				this->INY();
-				break;
-			case 0xD0://MVB
-				this->MVB();
-				break;
-			case 0xE0://MVD
-				this->MVD();
-				break;
-			case 0xF0://MVT
-				this->MVT();
-				break;
-				
-			case 0x10:
-				this->C1X();
-				break;
-			case 0xA0:
-				this->CAX();
-				break;
-			case 0xC0://MV no buffer
-				this->CCX();
-				break;
-		}
+	switch (this->Rx[0].load(std::memory_order_relaxed)&0xF0){
+		case 0x00://TLM/TSM/CLL/CLS
+			////////////////////////////
+			switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
+				case 0x00:
+				case 0x01:
+				case 0x08:
+				case 0x09:
+				case 0x0A:
+				case 0x0B:
+					this->TLM();
+					break;
+				case 0x04:
+				case 0x05:
+				case 0x0C:
+				case 0x0D:
+				case 0x0E:
+				case 0x0F:
+					this->CLL();
+					break;
+				case 0x02:
+				case 0x03:
+					this->KRG_w();
+					break;
+				case 0x06:
+				case 0x07:
+					this->CLS();
+					break;
+			}
+			break;
+		case 0x20://TLA
+			this->TLA();
+			break;
+		case 0x30://TBM/TBA
+			if (this->Rx[0].load(std::memory_order_relaxed)&0x04) this->TBA();
+			else this->TBM();
+			break;
+		case 0x40://KRS
+			this->KRS();
+			break;
+		case 0x50://KRL
+			this->KRL();
+			break;
+		case 0x60://TSM/CLS
+			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04)) this->CLS();
+			else this->TSM();
+			break;
+		case 0x70://TSA
+			this->TSA();
+			break;
+		case 0x80://IND
+			this->IND();
+			break;
+		case 0x90://NOP/VRM/VSM
+			switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
+				case 0x00 ... 0x03:
+					this->NOP();
+					break;
+				case 0x04 ... 0x07:
+					this->VRM();
+					break;
+				case 0x08 ... 0x0F:
+					this->VSM();
+					break;
+			}
+			break;
+		case 0xB0://INY
+			this->INY();
+			break;
+		case 0xD0://MVB
+			this->MVB();
+			break;
+		case 0xE0://MVD
+			this->MVD();
+			break;
+		case 0xF0://MVT
+			this->MVT();
+			break;
+			
+		case 0x10:
+			this->C1X();
+			break;
+		case 0xA0:
+			this->CAX();
+			break;
+		case 0xC0://MV no buffer
+			this->CCX();
+			break;
 	}
 }
 

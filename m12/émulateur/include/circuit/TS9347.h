@@ -80,9 +80,9 @@ class TS9347wVRAM{
 		void loadRowBuffer();
 		void loadUDS();
 		
-		bool isICSelected();
-		bool isBusy();
-		bool requestExecution();
+		inline bool isICSelected();
+		inline bool isBusy();
+		inline bool requestExecution();
 		bool incrementX(bool MP);
 		inline unsigned char getX(bool MP);
 		void incrementY(bool MP);
