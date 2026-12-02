@@ -553,7 +553,7 @@ if(WIN32)
 			message(WARNING "${UR} dependency not resolved !")
 		endforeach()
 	]])
-	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/TS9347/TS9347_Texture_Character_Set_Datasheet.bmp"
+	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/TS9347/TS9347_Texture_Character_Set.bmp"
 		DESTINATION "data/ressources"
 	)
 	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/ROM_256k/Bz6.rom"
@@ -588,7 +588,7 @@ elseif(LINUX)
 	install(IMPORTED_RUNTIME_ARTIFACTS m12
 		TYPE BIN
 	)
-	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/TS9347/TS9347_Texture_Character_Set_Datasheet.bmp"
+	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/TS9347/TS9347_Texture_Character_Set.bmp"
 		DESTINATION "${CMAKE_INSTALL_DATADIR}/M12/ressources"
 	)
 	install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/circuit/ROM_256k/Bz6.rom"
