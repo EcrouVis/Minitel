@@ -924,7 +924,25 @@ void TS9347wVRAM::IND(){
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
 				switch (this->Rx[0].load(std::memory_order_relaxed)&0x07){
 					case 0:
-						this->Rx[1].store(0,std::memory_order_relaxed);///////////////////////////////////////////////////////////////
+						if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x80)) this->Rx[1].store(0,std::memory_order_relaxed);//undefined value in 80C mode (for my IC 0x00 or 0xBF)
+						else{
+						{
+							constexpr unsigned short cso[4]={0,0,1280,2560};
+							unsigned char c=(this->Rx[6].load(std::memory_order_relaxed)&0x1F)<<2;
+							unsigned char slice=this->Rx[7].load(std::memory_order_relaxed);
+							c|=slice&0x03;
+							if ((slice&0xC0)==0xC0&&c>=32) this->Rx[1].store(0,std::memory_order_relaxed);
+							else{
+								unsigned short p=cso[slice>>6];
+								slice=(slice>>2)&0x0F;
+								if (slice>=10) this->Rx[1].store(0,std::memory_order_relaxed);
+								else{
+									p+=c*10+(slice&0x3F);
+									this->Rx[1].store(this->ROM_CHARSET[p].load(std::memory_order_relaxed),std::memory_order_relaxed);
+								}
+							}
+						}
+						}
 						break;
 					case 1:
 						this->Rx[1].store(this->TGS.load(std::memory_order_relaxed),std::memory_order_relaxed);
