@@ -15,7 +15,7 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED On)
 set(CMAKE_C_EXTENSIONS On)
 
-project(M12 VERSION 0.1.9.0 LANGUAGES CXX C)
+project(M12 VERSION 0.2.0.0 LANGUAGES CXX C)
 
 include(FetchContent)
 include(GNUInstallDirs)
