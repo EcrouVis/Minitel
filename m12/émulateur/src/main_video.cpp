@@ -849,6 +849,10 @@ class M12Window{
 						this->PARAMETERS.io.keyboard.azerty_keys_window_pos[1]=io.MousePos.y;
 					}
 				}
+				ImGui::SeparatorText("Débuggage");
+				bool sbs=this->PARAMETERS.p_gState->stepByStep.load(std::memory_order_relaxed);
+				ImGui::Checkbox("Pauser l'exécution",&sbs);
+				this->PARAMETERS.p_gState->stepByStep.store(sbs,std::memory_order_relaxed);
 				ImGui::SeparatorText("Emulateur");
 				ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(0.8,0,0,1));
 				ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,0,0,1));
