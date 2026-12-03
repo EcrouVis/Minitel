@@ -68,6 +68,10 @@ class ROMSelector{
 				});
 				ImGui::EndCombo();
 			}
+			
+			if (this->searchDir!=NULL){
+				ImGui::TextLinkOpenURL("Ouvrir le dossier##rom",std::filesystem::absolute(this->searchDir).string().c_str());
+			}
 		}
 		
 		void setCallback(std::function<void(char*)> func){
@@ -209,6 +213,10 @@ class RAMSelector{
 					this->new_profile=false;
 				}
 				if (this->disallow_new_profile) ImGui::EndDisabled();
+			}
+			
+			if (this->searchDir!=NULL){
+				ImGui::TextLinkOpenURL("Ouvrir le dossier##ram",std::filesystem::absolute(this->searchDir).string().c_str());
 			}
 		}
 		
@@ -368,6 +376,10 @@ class CharsetSelector{
 					}
 				});
 				ImGui::EndCombo();
+			}
+			
+			if (this->searchDir!=NULL){
+				ImGui::TextLinkOpenURL("Ouvrir le dossier##charset",std::filesystem::absolute(this->searchDir).string().c_str());
 			}
 		}
 		
