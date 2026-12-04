@@ -204,22 +204,7 @@ void TS9347wVRAM::loadRowBuffer(){
 	column=column/3;
 	
 	if (column<40){
-		//unsigned char row=((this->clk_frame+64*2-(62<<7))/(640*2))%25;
 		unsigned char row=((this->clk_frame>>7)-61)/10;
-		/*row+=(this->TGS.load(std::memory_order_relaxed)&1);//service row position
-		row=(row)%25;
-		if (row!=0){
-			row=(row+(this->ROR.load(std::memory_order_relaxed)&0x1F)-8)%25;
-			row+=7;
-			if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)) row=(row+1)>>1;//double height
-		}*/
-		/*row+=(this->TGS.load(std::memory_order_relaxed)&1)-1;//service row -> 24 or 255 (overflow)
-		if (row>=24) row=0;
-		else{
-			if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)) row=row>>1;//double height
-			row+=this->ROR.load(std::memory_order_relaxed)&0x1F;//TODO: search behavior of YOR
-			row=(row>31)?row-24:row;
-		}*/
 		row=this->getYFromRow(row);
 		//calculate ram address
 		int A=(this->DOR.load(std::memory_order_relaxed)&0x80)<<7;//Z
@@ -345,10 +330,6 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	unsigned char column=(this->clk_frame>>1)&0x3F;
 	unsigned int line=(this->clk_frame>>7)-62;
 	unsigned char slice=line;
-	/*unsigned char slice=line%10;
-	if (((line/10)+(this->TGS.load(std::memory_order_relaxed)&1))%25!=0){
-		if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)) slice=((line>>1)+5-(this->TGS.load(std::memory_order_relaxed)&1)*5)%10;//double height
-	}*/
 	if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)){//double height
 		slice=line>>1;
 		slice+=((bool)(this->TGS.load(std::memory_order_relaxed)&1))?0:5;//service row low
@@ -358,25 +339,19 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	
 	//margin
 	if (column==0){
-		//unsigned char c=this->getMarginColor();
 		unsigned char c=this->getMarginABGR();
-		//this->VIDEO_OUTPUT[(line+1)*(40*8*3+2)].store(c,std::memory_order_relaxed);
 		this->setVideoOtputABGR((line+1)*(40*8*3+2),c);
 		if (line==0){
 			for (int i=0;i<(40*8*3+2);i++){
-				//this->VIDEO_OUTPUT[i].store(c,std::memory_order_relaxed);
 				this->setVideoOtputABGR(i,c);
 			}
 		}
 	}
 	else if (column==39){
-		//unsigned char c=this->getMarginColor();
 		unsigned char c=this->getMarginABGR();
-		//this->VIDEO_OUTPUT[(line+2)*(40*8*3+2)-1].store(c,std::memory_order_relaxed);
 		this->setVideoOtputABGR((line+2)*(40*8*3+2)-1,c);
 		if (line==249){
 			for (int i=0;i<(40*8*3+2);i++){
-				//this->VIDEO_OUTPUT[251*(40*8*3+2)+i].store(c,std::memory_order_relaxed);
 				this->setVideoOtputABGR(251*(40*8*3+2)+i,c);
 			}
 		}
@@ -418,12 +393,10 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 			unsigned char mc;
 			if ((bool)(a&0x10)){
 				insert=(bool)(this->DOR.load(std::memory_order_relaxed)&0x80);
-				//mc=(this->DOR.load(std::memory_order_relaxed)&0x70)<<1;
 				mc=(this->DOR.load(std::memory_order_relaxed)&0x70)>>4;
 			}
 			else{
 				insert=(bool)(this->DOR.load(std::memory_order_relaxed)&0x08);
-				//mc=this->DOR.load(std::memory_order_relaxed)<<5;
 				mc=this->DOR.load(std::memory_order_relaxed)&0x07;
 			}
 			//load cursor attributes
@@ -444,14 +417,11 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				else if ((!(bool)(a&0x80))&&this->n_frame>=25) c=0;
 			}
 			//color selection+N
-			//unsigned char sc=this->MAT.load(std::memory_order_relaxed)<<5;
 			unsigned char sc=this->MAT.load(std::memory_order_relaxed)&0x07;
 			if ((bool)(a&0x80)) c=~c;
 			//color complementation
 			if (comp){
-				//mc=mc^0xE0;
 				mc=mc^0x07;
-				//sc=sc^0xE0;
 				sc=sc^0x07;
 			}
 			//insert
@@ -461,10 +431,9 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 			}
 			int k=this->getVideoIndex(line,2*column+i,false);
 			for (int j=0;j<6;j++){
-				bool fg=(c>>j)&1;
-				//c=c>>1;
-				this->setVideoOtputABGR(k+2*j,fg?mc:sc);
-				this->setVideoOtputABGR(k+2*j+1,fg?mc:sc);
+				unsigned char clr=((c>>j)&1)?mc:sc;
+				this->setVideoOtputABGR(k+2*j,clr);
+				this->setVideoOtputABGR(k+2*j+1,clr);
 			}
 		}
 	}
@@ -479,8 +448,6 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		bool i1=(bool)(b&0x01);
 		bool N=(bool)(a&0x80);
 		bool F=(bool)(a&0x08);
-		//unsigned char mc=(a<<1)&0xE0;
-		//unsigned char sc=(a<<5)&0xE0;
 		unsigned char mc=(a>>4)&0x0F;
 		unsigned char sc=a&0x0F;
 		bool comp=false;
@@ -620,27 +587,10 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		if ((bool)(a&0x80)) c=~c;
 		//color complementation
 		if (comp){
-			//mc=mc^0xE0;
-			//sc=sc^0xE0;
 			mc=mc^0x07;
 			sc=sc^0x07;
 		}
 		//insert
-		/*switch (this->PAT.load(std::memory_order_relaxed)&0x30){
-			case 0x00:
-				sc=0;
-				if (!i1) mc=0;
-				break;
-			case 0x10:
-				if (i1){
-					if (i2) sc=0;
-				}
-				else{
-					sc=0;
-					mc=0;
-				}
-				break;
-		}*/
 		switch (this->PAT.load(std::memory_order_relaxed)&0x30){
 			case 0x00:
 				if (i1) mc|=0x08;
@@ -701,7 +651,6 @@ unsigned char TS9347wVRAM::getY(bool MP){
 
 void TS9347wVRAM::incrementB(bool MP){
 	unsigned char r=this->Rx[MP?7:5].load(std::memory_order_relaxed);
-	//r+=0x40;
 	constexpr unsigned char l[]={0x80,0xC0,0x40,0x00};
 	r=(l[r>>6])|(r&0x3F);
 	this->Rx[MP?7:5].store(r,std::memory_order_relaxed);
@@ -709,7 +658,6 @@ void TS9347wVRAM::incrementB(bool MP){
 
 void TS9347wVRAM::addB(bool MP,unsigned char d){
 	unsigned char r=this->Rx[MP?7:5].load(std::memory_order_relaxed);
-	//r+=d<<6;
 	constexpr unsigned char l1[]={0x00,0x02,0x01,0x03};
 	constexpr unsigned char l2[]={0x00,0x80,0x40,0xC0};
 	r=(l2[((l1[r>>6])+d)&0x03])|(r&0x3F);
@@ -767,7 +715,6 @@ int TS9347wVRAM::pointer2RAMAddress(bool MP){
 void TS9347wVRAM::executeCommand(){
 	switch (this->Rx[0].load(std::memory_order_relaxed)&0xF0){
 		case 0x00://TLM/TSM/CLL/CLS
-			////////////////////////////
 			switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
 				case 0x00:
 				case 0x01:

@@ -65,8 +65,6 @@ class TS9347wVRAM{
 		bool RnW;//write low
 		bool nCS;//chip select
 		
-		bool VS_MASK_FLAG=false;
-		
 		std::atomic<unsigned char> ROM_CHARSET[ROM_CHARSET_SIZE]={0};
 		
 		bool shift_slice=false;//double length
