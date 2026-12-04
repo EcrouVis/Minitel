@@ -19,7 +19,7 @@ class CRTBuffer{
 				}
 			}
 			if (change){
-				this->pFrameWrite=this->pFrameRead.exchange(this->pFrameWrite,std::memory_order_relaxed);
+				this->pFrameWrite=this->pFrameRead.exchange(this->pFrameWrite,std::memory_order_release);
 				this->sendSignal();
 			}
 			
