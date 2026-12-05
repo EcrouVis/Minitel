@@ -226,15 +226,15 @@ void TS9347wVRAM::loadRowBuffer(){
 			case 0://40 char long
 				switch (block){
 					case 0:
-						this->ROW_BUFFER[column*3].store((this->VRAM[A].load(std::memory_order_relaxed)&0x7F)|(this->ROW_BUFFER[column*3].load(std::memory_order_relaxed)&0x80),std::memory_order_relaxed);
+						this->ROW_BUFFER[column*3]=(this->VRAM[A].load(std::memory_order_relaxed)&0x7F)|(this->ROW_BUFFER[column*3]&0x80);
 						break;
 					case 1:
-						this->ROW_BUFFER[column*3+1].store(this->VRAM[A].load(std::memory_order_relaxed),std::memory_order_relaxed);
-						if ((bool)(this->VRAM[A].load(std::memory_order_relaxed)&0x02))this->ROW_BUFFER[column*3].fetch_xor(0x80,std::memory_order_relaxed);//C7=0 when double height first half / C7=1 when double height second half
-						else this->ROW_BUFFER[column*3].fetch_or(0x80,std::memory_order_relaxed);//C7=1 when no 
+						this->ROW_BUFFER[column*3+1]=this->VRAM[A].load(std::memory_order_relaxed);
+						if ((bool)(this->VRAM[A].load(std::memory_order_relaxed)&0x02)) this->ROW_BUFFER[column*3]^=0x80;//C7=0 when double height first half / C7=1 when double height second half
+						else this->ROW_BUFFER[column*3]|=0x80;//C7=1 when no 
 						break;
 					case 2:
-						this->ROW_BUFFER[column*3+2].store(this->VRAM[A].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->ROW_BUFFER[column*3+2]=this->VRAM[A].load(std::memory_order_relaxed);
 						break;
 				}
 				break;
@@ -247,8 +247,8 @@ void TS9347wVRAM::loadRowBuffer(){
 						unsigned char a=(as&0x08)|((as&0x07)<<4);
 						unsigned char b=0;
 						if (column!=0){
-							a|=this->ROW_BUFFER[column*3-1].load(std::memory_order_relaxed)&0x07;
-							b=this->ROW_BUFFER[column*3-2].load(std::memory_order_relaxed)&0b01010101;
+							a|=this->ROW_BUFFER[column*3-1]&0x07;
+							b=this->ROW_BUFFER[column*3-2]&0b01010101;
 						}
 						
 						if ((bool)(as&0x80)){
@@ -258,27 +258,27 @@ void TS9347wVRAM::loadRowBuffer(){
 							b|=0x20;
 							b&=0xEF;//U=0
 							
-							this->ROW_BUFFER[column*3].fetch_or(0x80,std::memory_order_relaxed);//no double height
+							this->ROW_BUFFER[column*3]|=0x80;//no double height
 						}
 						else{
 							a|=(as&0x40)<<1;//N
 							b|=(as&0x20)>>2;//L
 							b|=(as&0x10)>>3;//H
 							
-							if ((bool)(as&0x10))this->ROW_BUFFER[column*3].fetch_xor(0x80,std::memory_order_relaxed);//C7=0 when double height first half / C7=1 when double height second half
-							else this->ROW_BUFFER[column*3].fetch_or(0x80,std::memory_order_relaxed);//C7=1 when no 
+							if ((bool)(as&0x10))this->ROW_BUFFER[column*3]^=0x80;//C7=0 when double height first half / C7=1 when double height second half
+							else this->ROW_BUFFER[column*3]|=0x80;//C7=1 when no 
 						}
-						this->ROW_BUFFER[column*3+1].store(b,std::memory_order_relaxed);
-						this->ROW_BUFFER[column*3+2].store(a,std::memory_order_relaxed);
+						this->ROW_BUFFER[column*3+1]=b;
+						this->ROW_BUFFER[column*3+2]=a;
 						break;
 					}
 					case 1:
 					{
 						unsigned char bs=this->VRAM[A].load(std::memory_order_relaxed);
 						
-						unsigned char a=this->ROW_BUFFER[column*3+2].load(std::memory_order_relaxed);
-						unsigned char b=this->ROW_BUFFER[column*3+1].load(std::memory_order_relaxed);
-						unsigned char c=this->ROW_BUFFER[column*3].load(std::memory_order_relaxed)&0x80;//double height position
+						unsigned char a=this->ROW_BUFFER[column*3+2];
+						unsigned char b=this->ROW_BUFFER[column*3+1];
+						unsigned char c=this->ROW_BUFFER[column*3]&0x80;//double height position
 						
 						switch (bs>>5){
 							case 0x00:
@@ -305,19 +305,19 @@ void TS9347wVRAM::loadRowBuffer(){
 								break;
 						}
 						
-						this->ROW_BUFFER[column*3].store(c,std::memory_order_relaxed);
-						this->ROW_BUFFER[column*3+1].store(b,std::memory_order_relaxed);
-						this->ROW_BUFFER[column*3+2].store(a,std::memory_order_relaxed);
+						this->ROW_BUFFER[column*3]=c;
+						this->ROW_BUFFER[column*3+1]=b;
+						this->ROW_BUFFER[column*3+2]=a;
 						break;
 					}
 				}
 				break;
 			case 2://80 char short
-				if (block==2) this->ROW_BUFFER[column*3+2].store(0,std::memory_order_relaxed);
-				else this->ROW_BUFFER[column*3+block].store(this->VRAM[A].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				if (block==2) this->ROW_BUFFER[column*3+2]=0;
+				else this->ROW_BUFFER[column*3+block]=this->VRAM[A].load(std::memory_order_relaxed);
 				break;
 			case 3://80 char long
-				this->ROW_BUFFER[column*3+block].store(this->VRAM[A].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->ROW_BUFFER[column*3+block]=this->VRAM[A].load(std::memory_order_relaxed);
 				break;
 		}
 		
@@ -372,7 +372,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x80)){//80 char long/short
 		//slice->6 first bits of 40 char mode
 		for (int i=0;i<2;i++){
-			unsigned char c=this->ROW_BUFFER[3*column+i].load(std::memory_order_relaxed);
+			unsigned char c=this->ROW_BUFFER[3*column+i];
 			switch (c>>5){
 				case 0:
 				case 1:
@@ -387,7 +387,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 					c=0;
 					break;
 			}
-			unsigned char a=this->ROW_BUFFER[3*column+2].load(std::memory_order_relaxed)<<(i<<2);//NFUDXXXX
+			unsigned char a=this->ROW_BUFFER[3*column+2]<<(i<<2);//NFUDXXXX
 			//load insert+foreground color
 			bool insert;
 			unsigned char mc;
@@ -438,9 +438,9 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		}
 	}
 	else{//40 char long/short
-		unsigned char a=this->ROW_BUFFER[3*column+2].load(std::memory_order_relaxed);
-		unsigned char b=this->ROW_BUFFER[3*column+1].load(std::memory_order_relaxed);
-		unsigned char c=this->ROW_BUFFER[3*column].load(std::memory_order_relaxed);
+		unsigned char a=this->ROW_BUFFER[3*column+2];
+		unsigned char b=this->ROW_BUFFER[3*column+1];
+		unsigned char c=this->ROW_BUFFER[3*column];
 		bool i2=false;
 		bool U=false;
 		bool L=false;

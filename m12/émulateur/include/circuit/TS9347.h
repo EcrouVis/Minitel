@@ -37,9 +37,8 @@ class TS9347wVRAM{
 		
 		std::function<void(unsigned char,unsigned char,bool)> debug_cmd=[](unsigned char a,unsigned char d,bool r){};
 		
-		std::atomic_uchar VRAM[VRAM_SIZE];
-		std::atomic_uchar ROW_BUFFER[128];
 		unsigned char VIDEO_OUTPUT[VIDEO_FRAME_SIZE];//format byte: ABGR ABGR
+		std::atomic_uchar VRAM[VRAM_SIZE];
 		
 		std::atomic_uchar STATUS=0;
 		std::atomic_uchar Rx[8]={0,0,0,0,0,0,0,0};//COMMAND,R1,R2,..,R7
@@ -66,7 +65,7 @@ class TS9347wVRAM{
 		bool nCS;//chip select
 		
 		std::atomic<unsigned char> ROM_CHARSET[ROM_CHARSET_SIZE]={0};
-		
+		unsigned char ROW_BUFFER[128];
 		bool shift_slice=false;//double length
 		
 		inline unsigned char getMarginABGR();
