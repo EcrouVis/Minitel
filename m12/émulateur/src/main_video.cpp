@@ -27,9 +27,9 @@
 #include "desktop/window_creation.h"
 
 #define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+#include "stb/stb_image.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "stb_image_write.h"
+#include "stb/stb_image_write.h"
 
 #include "icon/M12_icon_square.png.h"
 
@@ -42,7 +42,7 @@
 
 #include "license.h"
 #include "io/NotificationServer.h"
-#include "MemoryWindow.h"
+#include "video/MemoryWindow.h"
 #include "Parameters.h"
 #include "io/CRTRenderer.h"
 #include "io/KeyboardIndicator.h"
@@ -50,8 +50,8 @@
 #include "io/PrinterOutput.h"
 #include "io/AudioIO.h"
 
-#include "FileAccess.h"
-#include "FileSelector.h"
+#include "io/FileAccess.h"
+#include "video/FileSelector.h"
 
 #include "cJSON/cJSON.h"
 
@@ -59,7 +59,7 @@
 
 #include "desktop/data_path.h"
 #include "encoding.h"
-#include "UpdateChecker.h"
+#include "video/UpdateChecker.h"
 
 
 

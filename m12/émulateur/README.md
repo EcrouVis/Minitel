@@ -31,10 +31,10 @@ Emulateur hardware d'un Minitel 12 Philips
 * Un compilateur gcc ou llvm (gcc de préférence) (pour windows mingw-w64)
 * CMake
 * Ninja (par défaut)
-* NSIS installé et configuré pour empaqueter un installateur
+* NSIS installé et configuré pour empaqueter un installateur Windows
 * appimagetool installé et configuré pour empaqueter une appimage
 * MbedTLS, OpenSSL ou LibreSSL installé (sauf Windows où MbedTLS est téléchargé automatiquement)
-* Les dépendances de GLFW (pour toutes les distributions excepté windows / voir: https://www.glfw.org/docs/latest/compile.html)
+* Les dépendances de GLFW (pour toutes les distributions excepté Windows / voir: https://www.glfw.org/docs/latest/compile.html)
 
 
 
@@ -89,8 +89,10 @@ Arborescence du code:
 * include: définitions et code
 
   * circuit: relatif au code simulant les parties du minitel
+  * video: relatif à l'affichage et l'UI
   * io: relatif à du code pour l'adaptation des entrées/sorties
   * desktop: relatif à des spécificités de la distribution
+  * compiler: relatif à des spécificités du compilateur
   * autres dossiers: dépendances
   * autres fichiers: non classé
 * install: dossier contenant l'exécutable créé par build\_test.bat et ses fichiers

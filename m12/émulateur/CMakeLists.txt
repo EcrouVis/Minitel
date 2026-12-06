@@ -446,7 +446,7 @@ target_sources(m12
 		src/main_video.cpp
 		
 		src/desktop/data_path.cpp
-		src/FileAccess.cpp
+		src/io/FileAccess.cpp
 		src/desktop/window_creation.cpp
 		src/desktop/check_update.cpp
 		
@@ -469,16 +469,16 @@ target_sources(m12
 	FILES
 		include/desktop/data_path.h
 		include/encoding.h
-		include/FileAccess.h
-		include/FileSelector.h
+		include/io/FileAccess.h
+		include/video/FileSelector.h
 		include/FontAwesomeIcon.h
 		include/GlobalState.h
 		include/license.h
 		include/m12_threads.h
-		include/MemoryWindow.h
+		include/video/MemoryWindow.h
 		include/Parameters.h
 		include/thread_messaging.h
-		include/UpdateChecker.h
+		include/video/UpdateChecker.h
 		include/desktop/thread_affinity.h
 		include/desktop/window_creation.h
 		include/desktop/check_update.h
@@ -517,8 +517,8 @@ target_sources(m12
 		
 		include/icon/M12_icon_square.png.h
 		
-		include/stb_image.h
-		include/stb_image_write.h
+		include/stb/stb_image.h
+		include/stb/stb_image_write.h
 		
 		include/glad/glad.h
 		
