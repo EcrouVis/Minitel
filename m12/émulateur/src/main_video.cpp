@@ -1330,7 +1330,7 @@ class M12Window{
 			time_t timestamp=time(NULL);
 			struct tm* pTime=localtime(&timestamp);
 			char filename[80];
-			strftime(filename,80,"minitel_%F_%H_%M_%S.png",pTime);
+			strftime(filename,80,"minitel_%Y-%m-%d_%H_%M_%S.png",pTime);
 			std::filesystem::path path=std::filesystem::path(SCREENSHOT_PATH);
 			path/=std::filesystem::path(filename);
 			path=path.make_preferred();

@@ -48,6 +48,7 @@ Pour simplifier la compilation et l'empaquetage, plusieurs scripts sont fournis:
 * build\_deb.sh pour créer un paquet .deb
 * build\_installer.bat pour créer un instalateur
 * build\_portable.bat pour créer un exécutable portable
+* build\_portable\_XP.bat pour créer un exécutable portable 32bit compatible avec Windows XP (expérimental / testé uniquement sous Windows 7 à 11)
 * build\_test.bat pour itérer facilement et tester le code
 
 
@@ -108,6 +109,8 @@ Arborescence du code:
 
   * GLFW 3.5 ne supporte plus Windows XP &rarr; Solution: Utiliser GLFW 3.4
   * dwmapi.dll n'existait pas sous Windows XP (utilisé seulement pour colorer la fenêtre) &rarr; Solution: Suprimer la partie du code qui l'utilisait ou charger dynamiquement la bibliothèque
+  * Un compilateur prenant en charge Windows XP est nécessaire (ex: https://github.com/redpanda-cpp/mingw-lite/releases)
+  * Il me manque un environnement pour pouvoir tester l'application (Mesa3D for Windows n'est pas compatible avec Windows XP)
 * MacOS:
 
   * Il me manque de quoi compiler et créer des paquets pour MacOS ainsi que d'un environnement pour pouvoir tester l'application (https://github.com/tpoechtrager/osxcross / https://github.com/phracker/MacOSX-SDKs / https://www.darlinghq.org/)

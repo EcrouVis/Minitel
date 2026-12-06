@@ -11,7 +11,7 @@ Code:
 
 - Nettoyage du code
 
-- Utiliser le répertoire de travail que par une instance à la fois (LockFile/flock) (+ajout d'un argument pour spécifier un répertoir de travail alternatif?)
+- Utiliser le répertoire de travail que par une instance à la fois (LockFile/flock) (+ajout d'un argument pour spécifier un répertoire de travail alternatif?)
 
 
 
