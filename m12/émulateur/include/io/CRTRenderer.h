@@ -42,6 +42,9 @@ class CRTRenderer{
 			this->ScanlineID=glGetUniformLocation(this->ProgramID,"scanline");
 			
 			glClearColor(0,0,0,0);
+			
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 		}
 		void setBuffer(CRTBuffer* p_buffer){
 			this->p_buffer=p_buffer;
