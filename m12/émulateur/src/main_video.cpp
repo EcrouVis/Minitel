@@ -343,7 +343,14 @@ class M12Window{
 			
 			cJSON* theme=cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"UI"),"theme");
 			if (cJSON_IsString(theme)) this->THMS.Select(theme->valuestring);
-			ImGui::GetStyle().FontScaleDpi=fontDPI;
+			ImGuiStyle& style=ImGui::GetStyle();
+			style.FontScaleDpi=fontDPI;
+			style.WindowRounding=2;
+			style.FrameRounding=1.5;
+			style.PopupRounding=2;
+			style.GrabRounding=2;
+			style.MenuItemRounding=2;
+			style.TabRounding=2;
 			
 			//display
 			
