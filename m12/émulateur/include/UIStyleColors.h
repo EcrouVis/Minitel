@@ -11,7 +11,8 @@ void StyleColorsFromJSON(ImGuiStyle* dst,cJSON* src){
 		cJSON* c_data=cJSON_GetObjectItemCaseSensitive(src,c_name);
 		
 		unsigned char depth=0;
-		while (cJSON_IsString(c_data)){
+		while (cJSON_IsString(c_data)&&c_data->valuestring[0]!='#'){
+			
 			c_data=cJSON_GetObjectItemCaseSensitive(src,c_data->valuestring);
 			
 			depth++;
@@ -33,6 +34,12 @@ void StyleColorsFromJSON(ImGuiStyle* dst,cJSON* src){
 			}
 			
 			dst->Colors[i]=ImVec4(c[0],c[1],c[2],c[3]);
+		}
+		else if (cJSON_IsString(c_data)&&c_data->valuestring[0]=='#'){
+			unsigned int cc[4]={0,0,0,0xFF};
+			sscanf(c_data->valuestring, "#%02X%02X%02X%02X", &cc[0], &cc[1], &cc[2], &cc[3]);
+			
+			dst->Colors[i]=ImVec4(cc[0]/255.,cc[1]/255.,cc[2]/255.,cc[3]/255.);
 		}
 	}
 }
