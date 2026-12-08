@@ -11,14 +11,8 @@
 class CRTBuffer{
 	public:
 		void VideoChangeIn(unsigned char* v){
-			bool change=false;
-			for (int i=0;i<VIDEO_FRAME_SIZE;i++){
-				if (v[i]!=this->pFrameWrite[i]){
-					change=true;
-					this->pFrameWrite[i]=v[i];
-				}
-			}
-			if (change){
+			if (memcmp(this->pFrameWrite,v,VIDEO_FRAME_SIZE)){
+				memcpy(this->pFrameWrite,v,VIDEO_FRAME_SIZE);
 				this->pFrameWrite=this->pFrameRead.exchange(this->pFrameWrite,std::memory_order_release);
 				this->sendSignal();
 			}
