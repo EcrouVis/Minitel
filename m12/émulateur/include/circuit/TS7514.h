@@ -8,7 +8,7 @@
 #include "miniaudio/miniaudio.h"
 #include "circuit/PhoneLine.h"
 #include "compiler/macros.h"
-#if defined(__x86_64__) || defined(_M_X64)
+#ifdef M12_SSE1
 #include <xmmintrin.h>
 #endif
 using namespace std::complex_literals;
@@ -449,7 +449,7 @@ class TS7514{//TODO: correct sample gains
 		unsigned char resample_clk_div=0;
 		float ATxI_mean_value=0;
 		float ATxI_sample_out=0;
-#if defined(__x86_64__) || defined(_M_X64)
+#ifdef M12_SSE1
 		float ATxIFilterBufferXA[4] alignas(16);
 		float ATxIFilterBufferB[4] alignas(16);
 #else
@@ -482,7 +482,7 @@ class TS7514{//TODO: correct sample gains
 					this->resetATxIFilter();
 				}
 				
-#if defined(__x86_64__) || defined(_M_X64)//SIMD SSE1 only to be compatible with all x86_64 CPUs + the implementation seems optimal
+#ifdef M12_SSE1//SIMD SSE1 only to be compatible with all x86_64 CPUs + the implementation seems optimal
 				__m128 C1,C2,C3;
 				if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
 					//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
@@ -582,7 +582,7 @@ class TS7514{//TODO: correct sample gains
 		void resetATxIFilter(){
 			this->ATxI_sample_out=0;
 			this->ATxI_mean_value=0;
-#if defined(__x86_64__) || defined(_M_X64)
+#ifdef M12_SSE1
 			memset(&(this->ATxIFilterBufferXA),0x00,sizeof(this->ATxIFilterBufferXA));
 			memset(&(this->ATxIFilterBufferB),0x00,sizeof(this->ATxIFilterBufferB));
 #else

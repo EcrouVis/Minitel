@@ -25,4 +25,8 @@
 #define M_E  2.7182818284590452354
 #endif
 
+#if defined(__SSE__)||(defined(_M_IX86_FP)&&_M_IX86_FP>=1)||defined(__x86_64__)||defined(_M_X64)
+#define M12_SSE1
+#endif
+
 #endif
