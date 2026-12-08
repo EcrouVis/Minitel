@@ -61,6 +61,8 @@
 #include "encoding.h"
 #include "video/UpdateChecker.h"
 
+#include "UIStyleColors.h"
+
 
 
 class M12Window{
@@ -92,6 +94,36 @@ class M12Window{
 			});
 			this->CHRS.setCallback([this](char* f){
 				this->setCharset(f);
+			});
+			
+			//theme selction callback\n
+			this->THMS.setCallback([this](char* f){
+				if (strcmp(f,this->THMS.Builtin[0])==0) ImGui::StyleColorsDark();
+				else if (strcmp(f,this->THMS.Builtin[1])==0) ImGui::StyleColorsLight();
+				else if (strcmp(f,this->THMS.Builtin[2])==0) ImGui::StyleColorsClassic();
+				else{
+					FILE *fh=fopen(f,"r");
+					fseek(fh,0,SEEK_END);
+					size_t fsize=ftell(fh);
+					fseek(fh,0,SEEK_SET);
+					char* data=(char*)malloc(fsize);
+					fread(data,1,fsize,fh);
+					fclose(fh);
+					cJSON* json=cJSON_ParseWithLength(data,fsize);
+					free(data);
+					StyleColorsFromJSON(&ImGui::GetStyle(),json);
+					cJSON_Delete(json);
+				}
+			});
+			this->THMNI.setCallback([this](const char* f){
+				cJSON* json=StyleColorsToJSON(&ImGui::GetStyle());
+				char* data=cJSON_Print(json);
+				cJSON_Delete(json);
+				FILE *fh=fopen(f,"w");
+				fwrite(data,sizeof(char),strlen(data),fh);
+				fclose(fh);
+				free((void*)data);
+				this->THMS.Select(f);
 			});
 			
 			//load parameters
@@ -309,6 +341,8 @@ class M12Window{
 			ImGui_ImplGlfw_InitForOpenGL(this->window,true);
 			ImGui_ImplOpenGL3_Init();
 			
+			cJSON* theme=cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"UI"),"theme");
+			if (cJSON_IsString(theme)) this->THMS.Select(theme->valuestring);
 			ImGui::GetStyle().FontScaleDpi=fontDPI;
 			
 			//display
@@ -340,6 +374,7 @@ class M12Window{
 				cJSON_AddBoolToObject(JSONSubconfig1,"idle",this->PARAMETERS.imgui.idle);
 				cJSON_AddNumberToObject(JSONSubconfig1,"DPI",ImGui::GetStyle().FontScaleDpi);
 				cJSON_AddBoolToObject(JSONSubconfig1,"fullscreen",glfwGetWindowMonitor(window)!=NULL);
+				cJSON_AddStringToObject(JSONSubconfig1,"theme",this->THMS.getSelected());
 			}
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"Emulation");
 			if (JSONSubconfig1!=NULL){
@@ -757,6 +792,8 @@ class M12Window{
 		RAMSelector RAMS=RAMSelector(RAM_PATH);
 		ROMSelector ROMS=ROMSelector(ROM_PATH);
 		CharsetSelector CHRS=CharsetSelector(RESOURCE_PATH);
+		ThemeSelector THMS=ThemeSelector(THEME_PATH);
+		ThemeNameInput THMNI=ThemeNameInput(THEME_PATH);
 		NotificationServer Notification;
 		CRTRenderer* p_CRTout;
 		KeyboardIndicator keyboardIndicator;
@@ -1212,6 +1249,14 @@ class M12Window{
 					if (ImGui::Checkbox("Plein écran",&fullscreen)){
 						if (fullscreen) this->setWindowFullscreen();
 						else this->setWindowWindowed();
+					}
+					
+					ImGui::SeparatorText("Thèmes");
+					this->THMS.widget();
+					if (ImGui::TreeNode("Editeur de thème")){
+						this->THMNI.widget();
+						StyleColorsTweaker(&ImGui::GetStyle());
+						ImGui::TreePop();
 					}
 					
 					ImGui::EndChild();

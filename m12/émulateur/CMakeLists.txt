@@ -482,6 +482,7 @@ target_sources(m12
 		include/desktop/thread_affinity.h
 		include/desktop/window_creation.h
 		include/desktop/check_update.h
+		include/UIStyleColors.h
 		
 		include/circuit/80C32.h
 		include/circuit/AudioBuffer.h
