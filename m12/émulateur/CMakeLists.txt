@@ -380,6 +380,13 @@ target_link_libraries(imgui
 		glfw
 )
 
+target_compile_definitions(imgui
+	PRIVATE
+		IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+		IMGUI_DISABLE_DEBUG_TOOLS
+		IMGUI_DISABLE_DEMO_WINDOWS
+)
+
 target_sources(imgui
 	PRIVATE
 		src/imgui/imgui.cpp
