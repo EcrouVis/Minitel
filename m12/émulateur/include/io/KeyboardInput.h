@@ -135,6 +135,7 @@ class KeyboardInput{
 			activated=this->getKey(0xB1);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("2",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("Beta",ImVec2(bs,0));
 			else ImGui::Button("é",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0xB1,true);
@@ -745,8 +746,11 @@ class KeyboardInput{
 		
 		void KeyboardPhoneWindow(){
 			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
-			bool shift=this->getKey(0xAF)&!this->getKey(0x9D);
-			bool activated;
+			bool shift=this->getKey(0xAF);
+			bool ctrl=this->getKey(0x9D);
+			bool activated=(ctrl!=shift);
+			shift=shift&activated;
+			ctrl=ctrl&activated;
 			
 			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
 			ImGui::Begin("##keyboard_phone",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
@@ -825,6 +829,7 @@ class KeyboardInput{
 			activated=this->getKey(0x27);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("<",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("{",ImVec2(bs,0));
 			else ImGui::Button("1",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x27,true);
@@ -835,6 +840,7 @@ class KeyboardInput{
 			activated=this->getKey(0x17);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button(">",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("|",ImVec2(bs,0));
 			else ImGui::Button("2",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x17,true);
@@ -845,6 +851,7 @@ class KeyboardInput{
 			activated=this->getKey(0x21);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("\\",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("}",ImVec2(bs,0));
 			else ImGui::Button("3",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x21,true);
@@ -853,6 +860,7 @@ class KeyboardInput{
 			activated=this->getKey(0x19);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("$",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("¯",ImVec2(bs,0));
 			else ImGui::Button("4",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x19,true);
@@ -863,6 +871,7 @@ class KeyboardInput{
 			activated=this->getKey(0x29);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("%",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("\xC2\x97",ImVec2(bs,0));
 			else ImGui::Button("5",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x29,true);
@@ -873,6 +882,7 @@ class KeyboardInput{
 			activated=this->getKey(0x11);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("§",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("_",ImVec2(bs,0));
 			else ImGui::Button("6",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x11,true);
@@ -881,6 +891,7 @@ class KeyboardInput{
 			activated=this->getKey(0x2B);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("+",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("÷",ImVec2(bs,0));
 			else ImGui::Button("7",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x2B,true);
@@ -891,6 +902,7 @@ class KeyboardInput{
 			activated=this->getKey(0x1B);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("=",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("<",ImVec2(bs,0));
 			else ImGui::Button("8",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x1B,true);
@@ -901,6 +913,7 @@ class KeyboardInput{
 			activated=this->getKey(0x2D);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("_",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button(">",ImVec2(bs,0));
 			else ImGui::Button("9",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x2D,true);
@@ -909,6 +922,7 @@ class KeyboardInput{
 			activated=this->getKey(0x1F);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("[",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("±",ImVec2(bs,0));
 			else ImGui::Button("*",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x1F,true);
@@ -919,6 +933,7 @@ class KeyboardInput{
 			activated=this->getKey(0x2F);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("^",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("°",ImVec2(bs,0));
 			else ImGui::Button("0",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x2F,true);
@@ -929,6 +944,7 @@ class KeyboardInput{
 			activated=this->getKey(0x1D);
 			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
 			if (shift) ImGui::Button("]",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("v",ImVec2(bs,0));
 			else ImGui::Button("#",ImVec2(bs,0));
 			if (activated) ImGui::PopStyleColor();
 			if(ImGui::IsItemActivated()) this->setKey(0x1D,true);
