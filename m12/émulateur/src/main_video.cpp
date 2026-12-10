@@ -1244,11 +1244,7 @@ class M12Window{
 					ImGui::SeparatorText("Affichage");
 					ImGui::Text("DPI:");
 					ImGui::Indent();
-					if(ImGui::Button("-##dpi")) ImGui::GetStyle().FontScaleDpi=(ImGui::GetStyle().FontScaleDpi<=1)?1:(ImGui::GetStyle().FontScaleDpi-1);
-					ImGui::SameLine();
-					ImGui::Text("%.1f",ImGui::GetStyle().FontScaleDpi);
-					ImGui::SameLine();
-					if(ImGui::Button("+##dpi")) ImGui::GetStyle().FontScaleDpi+=1;
+					ImGui::SliderFloat("##DPI", &(ImGui::GetStyle().FontScaleDpi), 1., 4., "%.2f");
 					ImGui::Unindent();
 					ImGui::Checkbox("Rafraichissement d'image dynamique",&(this->PARAMETERS.imgui.idle));
 					
