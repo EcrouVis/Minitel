@@ -366,6 +366,10 @@ class M12Window{
 			//audio
 			
 			this->AIO=new AudioIO(&(this->PARAMETERS),&(this->Notification));
+			
+			//input
+			
+			this->keyboardInput.setTranslationTableAZERTY();
 		}
 		~M12Window(){
 			
@@ -998,40 +1002,10 @@ class M12Window{
 						ImGui::Text("L'émulateur est conçu pour un clavier AZERTY avec un pavé numérique (de préférence) et Verr. Num. désactivé.");
 						if (this->PARAMETERS.io.keyboard.num_lock){
 							ImGui::Indent();
-							ImGui::TextColored(ImVec4(1, 0, 0, 1), "Verr. Num. semble être activé. Certains charactères seront inacessibles.");
+							ImGui::TextColored(ImVec4(1, 0, 0, 1), "Verr. Num. semble être activé. Certains charactères pouraient être inacessibles.");
 							ImGui::Unindent();
 						}
-						ImGui::Text("Les touches différentes du minitel sont les suivantes:");
-						if (ImGui::BeginTable("keyTable",4,ImGuiTableFlags_Borders|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
-							ImGui::TableSetupColumn("Clavier", ImGuiTableColumnFlags_None);
-							ImGui::TableSetupColumn("Correspondance", ImGuiTableColumnFlags_None);
-							ImGui::TableSetupColumn("Clavier", ImGuiTableColumnFlags_None);
-							ImGui::TableSetupColumn("Correspondance", ImGuiTableColumnFlags_None);
-							ImGui::TableHeadersRow();
-							
-							const char *key1[13]={"Escape","Alt","²","Tab","Backspace","F2","F3","F4","F5","F6","F7","F8","F9"};
-							const char *key2[13]={"Esc","Fnct","\'On/Off\'","Connex/Fin","Mem","Sommaire","Guide","Annulation","Correction","Retour","Suite","Répétition","Envoi"};
-							const char *key3[9]={"AltGr+P","AltGr+M","AltGr+A","AltGr+Z","AltGr+R","AltGr+B","AltGr+I","AltGr+T","AltGr+C"};
-							const char *key4[9]={"Volume +","Volume -","Appel Annuaire","Appel Express (n°51)","Appel Répertoire","Appel Bis","Impr. (Shift+Appel Annuaire)","Décrochage téléphone (haut parleur)","Décrochage téléphone (combiné)"};
-							for (unsigned int i=0;i<sizeof(key1)/sizeof(key1[0]);i++){
-								ImGui::TableNextRow();
-								ImGui::TableSetColumnIndex(0);
-								ImGui::Text("%s",key1[i]);
-								ImGui::TableSetColumnIndex(1);
-								ImGui::Text("%s",key2[i]);
-								if (i<sizeof(key3)/sizeof(key3[0])){
-									ImGui::TableSetColumnIndex(2);
-									ImGui::Text("%s",key3[i]);
-									ImGui::TableSetColumnIndex(3);
-									ImGui::Text("%s",key4[i]);
-								}
-							}
-							
-							ImGui::EndTable();
-						}
-						ImGui::Text("F1 permet d'afficher ce menu.");
-						ImGui::Text("F10 permet de faire une capture d'écran.");
-						ImGui::Text("F11 permet de basculler l'affichage en plein écran.");
+						this->keyboardInput.InputTranslationWidget();
 						ImGui::TreePop();
 					}
 					if (ImGui::TreeNode("Clavier virtuel")){
@@ -1468,26 +1442,33 @@ class M12Window{
 		}
 		static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods){
 			M12Window* p_M12Window=(M12Window*)glfwGetWindowUserPointer(window);
-			if (key==GLFW_KEY_F1&&action==GLFW_PRESS) p_M12Window->PARAMETERS.imgui.show_menu=!p_M12Window->PARAMETERS.imgui.show_menu;
-			if (key==GLFW_KEY_F10&&action==GLFW_PRESS) p_M12Window->takeScreenshot();
-			if (key==GLFW_KEY_F11&&action==GLFW_PRESS){
-				if (glfwGetWindowMonitor(window)==NULL) p_M12Window->setWindowFullscreen();
-				else p_M12Window->setWindowWindowed();
-			}
-			if (key==GLFW_KEY_F12&&action==GLFW_PRESS){
-				thread_message ms;
-				ms.cmd=SPECIAL;
-				p_M12Window->p_mb_circuit->send(&ms);
-			}
 			p_M12Window->PARAMETERS.io.keyboard.num_lock=(bool)(mods&GLFW_MOD_NUM_LOCK);
 			
 			ImGuiIO& io=ImGui::GetIO();
-			if ((!io.WantCaptureKeyboard)||action==GLFW_RELEASE){//||action==GLFW_RELEASE temporary fix to avoid being stuck when ctrl+click on imgui slider
-				mods=0;//fix unreliable modifiers (on Linux AltGr not registered as Ctrl+Alt modifier + release interaction with the virtual keyboard)
-				if (glfwGetKey(window,M12_KEY_LEFT_CONTROL)==GLFW_PRESS||glfwGetKey(window,M12_KEY_RIGHT_CONTROL)==GLFW_PRESS||glfwGetKey(window,M12_KEY_ALTGR)==GLFW_PRESS) mods|=GLFW_MOD_CONTROL;
-				if (glfwGetKey(window,M12_KEY_LEFT_SHIFT)==GLFW_PRESS||glfwGetKey(window,M12_KEY_RIGHT_SHIFT)==GLFW_PRESS) mods|=GLFW_MOD_SHIFT;
-				if (glfwGetKey(window,M12_KEY_ALT)==GLFW_PRESS||glfwGetKey(window,M12_KEY_ALTGR)==GLFW_PRESS) mods|=GLFW_MOD_ALT;
-				p_M12Window->keyboardInput.InputTranslate(key,action,mods);
+			if ((!io.WantCaptureKeyboard)||action==GLFW_RELEASE){
+				unsigned char vkey=p_M12Window->keyboardInput.InputTranslate(window,key,action);
+				switch (vkey){
+					case p_M12Window->keyboardInput.M12_SPECIAL_MENU:
+						p_M12Window->PARAMETERS.imgui.show_menu=!p_M12Window->PARAMETERS.imgui.show_menu;
+						break;
+					case p_M12Window->keyboardInput.M12_SPECIAL_SCREENSHOT:
+						p_M12Window->takeScreenshot();
+						break;
+					case p_M12Window->keyboardInput.M12_SPECIAL_FULLSCREEN:
+						if (glfwGetWindowMonitor(window)==NULL) p_M12Window->setWindowFullscreen();
+						else p_M12Window->setWindowWindowed();
+						break;
+					case p_M12Window->keyboardInput.M12_SPECIAL_TEST:
+					{
+						thread_message ms;
+						ms.cmd=SPECIAL;
+						p_M12Window->p_mb_circuit->send(&ms);
+						break;
+					}
+					case p_M12Window->keyboardInput.M12_SPECIAL_TOOGLE_HANDSET:
+						p_M12Window->keyboardInput.toogleHandset();
+						break;
+				}
 			}
 		}
 		static void window_close_callback(GLFWwindow* window){
