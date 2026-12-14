@@ -510,9 +510,7 @@ class KeyboardInput{
 					}
 					vkey=kbs.key;
 				}
-				if (kbs.key<=0xBF){
-					this->keyboardTransition(kbs);
-				}
+				this->keyboardTransition(kbs);
 			}
 			return vkey;
 		}
@@ -1409,7 +1407,7 @@ class KeyboardInput{
 			return this->keyState[(code-0x10)>>1].load(std::memory_order_relaxed);
 		}
 		void keyboardTransition(KeyboardState to){
-			if (this->currentKeyboardState.key!=to.key&&this->currentKeyboardState.key>=0x11&&this->currentKeyboardState.key<=0xBF){
+			if (this->currentKeyboardState.key!=to.key&&this->currentKeyboardState.key>=0x11&&this->currentKeyboardState.key<=0xBF&&(bool)(this->currentKeyboardState.key&1)){
 				this->setKey(this->currentKeyboardState.key,false);
 			}
 			if (this->currentKeyboardState.fnct!=to.fnct){
@@ -1421,7 +1419,7 @@ class KeyboardInput{
 			if (this->currentKeyboardState.shift!=to.shift){
 				this->setKey(0xAF,to.shift);
 			}
-			if (this->currentKeyboardState.key!=to.key&&to.key>=0x11&&to.key<=0xBF){
+			if (this->currentKeyboardState.key!=to.key&&to.key>=0x11&&to.key<=0xBF&&(bool)(to.key&1)){
 				this->setKey(to.key,true);
 			}
 			this->currentKeyboardState=to;
