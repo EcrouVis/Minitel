@@ -38,6 +38,79 @@ time_t timegm(struct tm const* t)
 }
 ///////////////////////////////////////////////////////////////////////
 
+const std::tm* MBSL_4000FH5_5::getDate(){
+	std::tm* date=NULL;
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return &(this->default_date);//TODO: handle this case better / avoid crash on Windows XP 32bit
+	if (this->OS_RTC.load(std::memory_order_relaxed)) date=std::localtime(&ts);
+	else{
+		ts+=this->diff_time;
+		date=std::gmtime(&ts);
+	}
+	if (date==NULL) return &(this->default_date);
+	return date;
+}
+
+void MBSL_4000FH5_5::setDateMin(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_min=this->BCD2D(data);
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
+void MBSL_4000FH5_5::setDateHour(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_hour=this->BCD2D(data);
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
+void MBSL_4000FH5_5::setDateDay(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_mday=this->BCD2D(data);
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
+void MBSL_4000FH5_5::setDateMonth(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_mon=this->BCD2D(data)-1;
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
+void MBSL_4000FH5_5::setDateYearLow(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_year=(date->tm_year/100)*100+this->BCD2D(data);
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
+void MBSL_4000FH5_5::setDateYearHigh(unsigned char data){
+	std::time_t ts=std::time(NULL);
+	if (ts<0) return;
+	ts+=this->diff_time;
+	std::tm* date=std::gmtime(&ts);
+	if (date==NULL) return;
+	date->tm_year=(date->tm_year%100)+this->BCD2D(data)*100-1900;
+	this->diff_time+=std::difftime(timegm(date),ts);
+}
+
 void MBSL_4000FH5_5::DChangeIn(unsigned char d){
 	this->data=d;
 }
@@ -186,14 +259,8 @@ void MBSL_4000FH5_5::updateTx(){
 }
 
 void MBSL_4000FH5_5::checkRTCChange(){
-	struct tm date;
-	std::time_t ts=std::time(NULL);
-	if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-	else{
-		ts+=this->diff_time;
-		date=*std::gmtime(&ts);
-	}
-	unsigned char mins=(unsigned char)date.tm_min;
+	const std::tm* date=this->getDate();
+	unsigned char mins=(unsigned char)date->tm_min;
 	if (mins!=this->old_mins){
 		this->old_mins=mins;
 		this->STATUS|=1<<6;
@@ -209,8 +276,6 @@ unsigned char MBSL_4000FH5_5::BCD2D(unsigned char BCD){
 }
 
 void MBSL_4000FH5_5::UC2CPLD(){
-	std::time_t ts;
-	struct tm date;
 	switch(this->address){
 		case 0x50://serial buffer out
 			//printf("to keyboard %02X\n",this->data);
@@ -253,47 +318,22 @@ void MBSL_4000FH5_5::UC2CPLD(){
 			this->sendPIO(this->IO);
 			break;
 		case 0x40:
-			this->STATUS&=~(1<<6);
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_min=this->BCD2D(this->data);
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateMin(this->data);
 			break;
 		case 0x41:
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_hour=this->BCD2D(this->data);
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateHour(this->data);
 			break;
 		case 0x42:
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_mday=this->BCD2D(this->data);
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateDay(this->data);
 			break;
 		case 0x43:
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_mon=this->BCD2D(this->data)-1;
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateMonth(this->data);
 			break;
 		case 0x44:
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_year=(date.tm_year/100)*100+this->BCD2D(this->data);
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateYearLow(this->data);
 			break;
 		case 0x45:
-			ts=std::time(NULL);
-			ts+=this->diff_time;
-			date=*std::gmtime(&ts);
-			date.tm_year=(date.tm_year%100)+this->BCD2D(this->data)*100-1900;
-			this->diff_time+=std::difftime(timegm(&date),ts);
+			this->setDateYearHigh(this->data);
 			break;
 		default:
 			break;
@@ -301,8 +341,6 @@ void MBSL_4000FH5_5::UC2CPLD(){
 }
 
 void MBSL_4000FH5_5::CPLD2UC(){
-	std::time_t ts;
-	struct tm date;
 	switch(this->address){
 		case 0x50://serial buffer in
 			this->sendD(this->SBUF_in);
@@ -313,60 +351,22 @@ void MBSL_4000FH5_5::CPLD2UC(){
 			this->STATUS&=0x3C;
 			break;
 		case 0x40://Minutes BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			this->sendD(this->D2BCD((unsigned char)date.tm_min));
+			this->sendD(this->D2BCD((unsigned char)this->getDate()->tm_min));
 			break;
 		case 0x41://Hours BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			this->sendD(this->D2BCD((unsigned char)date.tm_hour));
+			this->sendD(this->D2BCD((unsigned char)this->getDate()->tm_hour));
 			break;
 		case 0x42://Day BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			this->sendD(this->D2BCD((unsigned char)date.tm_mday));
+			this->sendD(this->D2BCD((unsigned char)this->getDate()->tm_mday));
 			break;
 		case 0x43://Month BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			date.tm_mon++;
-			this->sendD(this->D2BCD((unsigned char)date.tm_mon));
+			this->sendD(this->D2BCD(((unsigned char)this->getDate()->tm_mon))+1);
 			break;
 		case 0x44://Year low BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			this->sendD(this->D2BCD((unsigned char)date.tm_year));
+			this->sendD(this->D2BCD((unsigned char)this->getDate()->tm_year));
 			break;
 		case 0x45://Year high BCD format
-			ts=std::time(NULL);
-			if (this->OS_RTC.load(std::memory_order_relaxed)) date=*std::localtime(&ts);
-			else{
-				ts+=this->diff_time;
-				date=*std::gmtime(&ts);
-			}
-			date.tm_year+=1900;
-			this->sendD(this->D2BCD((unsigned char)(date.tm_year/100)));
+			this->sendD(this->D2BCD((unsigned char)((this->getDate()->tm_year+1900)/100)));
 			break;
 		case 0x46 ... 0x4F:
 		case 0x52 ... 0x5F:

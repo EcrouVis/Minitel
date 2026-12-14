@@ -68,5 +68,14 @@ class MBSL_4000FH5_5{//work in progress - logic circuit deduced with the 80C32 b
 		void updateRx();
 		void updateTx();
 		void checkRTCChange();
+		
+		static constexpr std::tm default_date={.tm_sec=0,.tm_min=0,.tm_hour=1,.tm_mday=1,.tm_mon=0,.tm_year=0};
+		const std::tm* getDate();
+		void setDateMin(unsigned char);
+		void setDateHour(unsigned char);
+		void setDateDay(unsigned char);
+		void setDateMonth(unsigned char);
+		void setDateYearLow(unsigned char);
+		void setDateYearHigh(unsigned char);
 };
 #endif
