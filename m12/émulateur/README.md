@@ -48,7 +48,7 @@ Pour simplifier la compilation et l'empaquetage, plusieurs scripts sont fournis:
 * build\_deb.sh pour créer un paquet .deb
 * build\_installer.bat pour créer un instalateur
 * build\_portable.bat pour créer un exécutable portable
-* build\_portable\_XP.bat pour créer un exécutable portable 32bit compatible avec Windows XP (expérimental / testé uniquement sous Windows 7 à 11)
+* build\_portable\_XP.bat pour créer un exécutable portable 32bit compatible avec Windows XP (expérimental)
 * build\_test.bat pour itérer facilement et tester le code
 
 
@@ -111,6 +111,7 @@ Arborescence du code:
   * dwmapi.dll n'existait pas sous Windows XP (utilisé seulement pour colorer la fenêtre) &rarr; Solution: Suprimer la partie du code qui l'utilisait ou charger dynamiquement la bibliothèque
   * Un compilateur prenant en charge Windows XP est nécessaire (ex: https://github.com/redpanda-cpp/mingw-lite/releases)
   * Il me manque un environnement pour pouvoir tester l'application (Mesa3D for Windows n'est pas compatible avec Windows XP)
+  * L'ajout de la variable d'environnement MESA_GL_VERSION_OVERRIDE=3.3 sous RéactOS permet le démarage de l'application mais dans VirtualBox le système ne fonctionne qu'avec un coeur logique qui rend l'executable non réactif.
 * MacOS:
 
   * Il me manque de quoi compiler et créer des paquets pour MacOS ainsi que d'un environnement pour pouvoir tester l'application (https://github.com/tpoechtrager/osxcross / https://github.com/phracker/MacOSX-SDKs / https://www.darlinghq.org/)
