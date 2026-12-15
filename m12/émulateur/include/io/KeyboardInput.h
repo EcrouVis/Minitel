@@ -4,23 +4,27 @@
 #include "circuit/Keyboard.h"
 
 //translation table: physical key -> M12 key
-constexpr unsigned char M12_FLAG_N2_=0x00;//no key defined
-constexpr unsigned char M12_FLAG_S2_=0x00;
-constexpr unsigned char M12_FLAG_C2_=0x00;
-constexpr unsigned char M12_FLAG_A2_=0x00;
-constexpr unsigned char M12_FLAG_N2S=0x01;//no mod to shift
-constexpr unsigned char M12_FLAG_N2C=0x02;//no mod to ctrl
-constexpr unsigned char M12_FLAG_N2N=0x03;//no mod to no mod
-constexpr unsigned char M12_FLAG_S2S=0x04;//...
-constexpr unsigned char M12_FLAG_S2C=0x08;
-constexpr unsigned char M12_FLAG_S2N=0x0C;//shift to no mod
-constexpr unsigned char M12_FLAG_C2S=0x10;
-constexpr unsigned char M12_FLAG_C2C=0x20;
-constexpr unsigned char M12_FLAG_C2N=0x30;
-constexpr unsigned char M12_FLAG_A2S=0x40;
-constexpr unsigned char M12_FLAG_A2C=0x80;
-constexpr unsigned char M12_FLAG_A2N=0xC0;//altgr to no mod
-// 1 row: flags / no mods key / shift key / ctrl key / altgr key
+constexpr unsigned short M12_FLAG_N2_=0x0000;//no key defined
+constexpr unsigned short M12_FLAG_S2_=0x0000;
+constexpr unsigned short M12_FLAG_C2_=0x0000;
+constexpr unsigned short M12_FLAG_A2_=0x0000;
+constexpr unsigned short M12_FLAG_SA2_=0x0000;
+constexpr unsigned short M12_FLAG_N2S=0x0001;//no mod to shift
+constexpr unsigned short M12_FLAG_N2C=0x0002;//no mod to ctrl
+constexpr unsigned short M12_FLAG_N2N=0x0003;//no mod to no mod
+constexpr unsigned short M12_FLAG_S2S=0x0004;//...
+constexpr unsigned short M12_FLAG_S2C=0x0008;
+constexpr unsigned short M12_FLAG_S2N=0x000C;//shift to no mod
+constexpr unsigned short M12_FLAG_C2S=0x0010;
+constexpr unsigned short M12_FLAG_C2C=0x0020;
+constexpr unsigned short M12_FLAG_C2N=0x0030;
+constexpr unsigned short M12_FLAG_A2S=0x0040;
+constexpr unsigned short M12_FLAG_A2C=0x0080;
+constexpr unsigned short M12_FLAG_A2N=0x00C0;//altgr to no mod
+constexpr unsigned short M12_FLAG_SA2S=0x0100;
+constexpr unsigned short M12_FLAG_SA2C=0x0200;
+constexpr unsigned short M12_FLAG_SA2N=0x0300;//shift+altgr to no mod
+// 1 row: flags / no mods key / shift key / ctrl key / altgr key /shift+altgr key
 //in: physical key, shift, ctrl, altgr
 //out: M12 key, shift, ctrl
 
@@ -35,7 +39,7 @@ class KeyboardInput{
 		static constexpr unsigned char M12_SPECIAL_TEST=0xCB;
 		
 		void eraseTable(){
-			memset(this->translationKeyTable,M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_,sizeof(this->translationKeyTable));
+			memset(this->translationKeyTableM,M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_,sizeof(this->translationKeyTableM));
 			this->shiftKeys.clear();
 			this->ctrlKeys.clear();
 			this->fnctKeys.clear();
@@ -43,7 +47,7 @@ class KeyboardInput{
 			this->tableOrder.clear();
 		}
 		
-		void setKey(int key, unsigned char flags, unsigned char N, unsigned char S, unsigned char C, unsigned char A){
+		void setKey(int key, unsigned char flags, unsigned char N, unsigned char S, unsigned char C, unsigned char A, unsigned char SA){
 			if (key>GLFW_KEY_LAST) return;
 			this->tableOrder.push_back(key);
 			if (N==0x9D||N==0xA3||N==0xAF||N==this->M12_SPECIAL_ALT_KEY){//virtual modifier key or AltGr
@@ -51,25 +55,26 @@ class KeyboardInput{
 				else if (N==0xA3) this->fnctKeys.push_back(key);
 				else if (N==0xAF) this->shiftKeys.push_back(key);
 				else this->altgrKeys.push_back(key);
-				this->translationKeyTable[key][0]=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N;
-				this->translationKeyTable[key][1]=this->translationKeyTable[key][2]=this->translationKeyTable[key][3]=this->translationKeyTable[key][4]=N;
+				this->translationKeyTableM[key]=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N|M12_FLAG_SA2N;
+				this->translationKeyTableK[key][0]=this->translationKeyTableK[key][1]=this->translationKeyTableK[key][2]=this->translationKeyTableK[key][3]=this->translationKeyTableK[key][4]=N;
 			}
 			else{
-				this->translationKeyTable[key][0]=flags;
-				this->translationKeyTable[key][1]=N;
-				this->translationKeyTable[key][2]=S;
-				this->translationKeyTable[key][3]=C;
-				this->translationKeyTable[key][4]=A;
+				this->translationKeyTableM[key]=flags;
+				this->translationKeyTableK[key][0]=N;
+				this->translationKeyTableK[key][1]=S;
+				this->translationKeyTableK[key][2]=C;
+				this->translationKeyTableK[key][3]=A;
+				this->translationKeyTableK[key][4]=SA;
 			}
 		}
 		
 		void setTranslationTableAZERTY(){
-			constexpr unsigned char M12_FLAG_BASIC=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2_;
-			constexpr unsigned char M12_FLAG_BASIC_A2N=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N;
-			constexpr unsigned char M12_FLAG_BASIC_A2S=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2S;
-			constexpr unsigned char M12_FLAG_BASIC_A2C=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2C;
-			constexpr unsigned char M12_FLAG_FORCE_SHIFT=M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2_|M12_FLAG_A2_;
-			constexpr unsigned char M12_FLAG_FORCE_NO_SHIFT=M12_FLAG_N2N|M12_FLAG_S2N|M12_FLAG_C2C|M12_FLAG_A2_;
+			constexpr unsigned char M12_FLAG_BASIC=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2_|M12_FLAG_SA2_;
+			constexpr unsigned char M12_FLAG_BASIC_A2N=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N|M12_FLAG_SA2_;
+			constexpr unsigned char M12_FLAG_BASIC_A2S=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2S|M12_FLAG_SA2_;
+			constexpr unsigned char M12_FLAG_BASIC_A2C=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2C|M12_FLAG_SA2_;
+			constexpr unsigned char M12_FLAG_FORCE_SHIFT=M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_;
+			constexpr unsigned char M12_FLAG_FORCE_NO_SHIFT=M12_FLAG_N2N|M12_FLAG_S2N|M12_FLAG_C2C|M12_FLAG_A2_|M12_FLAG_SA2_;
 
 			constexpr int AZERTY_KEY_SQUARE=96;
 			constexpr int AZERTY_KEY_1=49;
@@ -124,149 +129,157 @@ class KeyboardInput{
 			constexpr int AZERTY_KEY_SECTION=47;
 			
 			this->eraseTable();
-			this->setKey(GLFW_KEY_F1,M12_FLAG_N2N,this->M12_SPECIAL_MENU,0,0,0);//menu
-			this->setKey(GLFW_KEY_F10,M12_FLAG_N2N,this->M12_SPECIAL_SCREENSHOT,0,0,0);//screenshot
-			this->setKey(GLFW_KEY_F11,M12_FLAG_N2N,this->M12_SPECIAL_FULLSCREEN,0,0,0);//fullscreen
-			this->setKey(GLFW_KEY_RIGHT_ALT,0,this->M12_SPECIAL_ALT_KEY,0,0,0);//AltGr
-			this->setKey(GLFW_KEY_F12,0,this->M12_SPECIAL_TEST,0,0,0);//tests
+			this->setKey(GLFW_KEY_F1,M12_FLAG_N2N,this->M12_SPECIAL_MENU,0,0,0,0);//menu
+			this->setKey(GLFW_KEY_F10,M12_FLAG_N2N,this->M12_SPECIAL_SCREENSHOT,0,0,0,0);//screenshot
+			this->setKey(GLFW_KEY_F11,M12_FLAG_N2N,this->M12_SPECIAL_FULLSCREEN,0,0,0,0);//fullscreen
+			this->setKey(GLFW_KEY_RIGHT_ALT,0,this->M12_SPECIAL_ALT_KEY,0,0,0,0);//AltGr
+			this->setKey(GLFW_KEY_F12,0,this->M12_SPECIAL_TEST,0,0,0,0);//tests
 			
-			this->setKey(GLFW_KEY_LEFT_ALT,0,0xA3,0,0,0);//Fnct
-			this->setKey(GLFW_KEY_LEFT_SHIFT,0,0xAF,0,0,0);//Shift
-			this->setKey(GLFW_KEY_RIGHT_SHIFT,0,0xAF,0,0,0);
-			this->setKey(GLFW_KEY_LEFT_CONTROL,0,0x9D,0,0,0);//Ctrl
-			this->setKey(GLFW_KEY_RIGHT_CONTROL,0,0x9D,0,0,0);
+			this->setKey(GLFW_KEY_LEFT_ALT,0,0xA3,0,0,0,0);//Fnct
+			this->setKey(GLFW_KEY_LEFT_SHIFT,0,0xAF,0,0,0,0);//Shift
+			this->setKey(GLFW_KEY_RIGHT_SHIFT,0,0xAF,0,0,0,0);
+			this->setKey(GLFW_KEY_LEFT_CONTROL,0,0x9D,0,0,0,0);//Ctrl
+			this->setKey(GLFW_KEY_RIGHT_CONTROL,0,0x9D,0,0,0,0);
 			
-			this->setKey(AZERTY_KEY_A,M12_FLAG_BASIC_A2N,0xBB,0xBB,0xBB,0x45);//A / appel Annuaire
-			this->setKey(AZERTY_KEY_Z,M12_FLAG_BASIC_A2N,0xB7,0xB7,0xB7,0x25);//Z / appel n°51
-			this->setKey(AZERTY_KEY_E,M12_FLAG_BASIC,0xB9,0xB9,0xB9,0);//E
-			this->setKey(AZERTY_KEY_R,M12_FLAG_BASIC_A2N,0xA9,0xA9,0xA9,0x33);//R / appel Répertoire
-			this->setKey(AZERTY_KEY_T,M12_FLAG_BASIC_A2N,0x97,0x97,0x97,0x35);//T / téléphone
-			this->setKey(AZERTY_KEY_Y,M12_FLAG_BASIC,0x87,0x87,0x87,0);//Y
-			this->setKey(AZERTY_KEY_U,M12_FLAG_BASIC,0x77,0x77,0x77,0);//U
-			this->setKey(AZERTY_KEY_I,M12_FLAG_BASIC_A2S,0x67,0x67,0x67,0x45);//I / Impr.
-			this->setKey(AZERTY_KEY_O,M12_FLAG_BASIC,0x69,0x69,0x69,0);//O
-			this->setKey(AZERTY_KEY_P,M12_FLAG_BASIC_A2N,0x57,0x57,0x57,0x23);//P / Volume +
-			this->setKey(AZERTY_KEY_Q,M12_FLAG_BASIC,0xBF,0xBF,0xBF,0);//Q
-			this->setKey(AZERTY_KEY_S,M12_FLAG_BASIC,0xBD,0xBD,0xBD,0);//S
-			this->setKey(AZERTY_KEY_D,M12_FLAG_BASIC,0xAB,0xAB,0xAB,0);//D
-			this->setKey(AZERTY_KEY_F,M12_FLAG_BASIC,0x99,0x99,0x99,0);//F
-			this->setKey(AZERTY_KEY_G,M12_FLAG_BASIC,0x8B,0x8B,0x8B,0);//G
-			this->setKey(AZERTY_KEY_H,M12_FLAG_BASIC,0x89,0x89,0x89,0);//H
-			this->setKey(AZERTY_KEY_J,M12_FLAG_BASIC,0x79,0x79,0x79,0);//J
-			this->setKey(AZERTY_KEY_K,M12_FLAG_BASIC,0x6B,0x6B,0x6B,0);//K
-			this->setKey(AZERTY_KEY_L,M12_FLAG_BASIC,0x59,0x59,0x59,0);//L
-			this->setKey(AZERTY_KEY_M,M12_FLAG_BASIC_A2N,0x3B,0x3B,0x3B,0x13);//M / Volume -
-			this->setKey(AZERTY_KEY_W,M12_FLAG_BASIC,0xAD,0xAD,0xAD,0);//W
-			this->setKey(AZERTY_KEY_X,M12_FLAG_BASIC,0x9B,0x9B,0x9B,0);//X
-			this->setKey(AZERTY_KEY_C,M12_FLAG_BASIC_A2N,0x8D,0x8D,0x8D,this->M12_SPECIAL_TOOGLE_HANDSET);//C / toogle handset
-			this->setKey(AZERTY_KEY_V,M12_FLAG_BASIC,0x8F,0x8F,0x8F,0);//V
-			this->setKey(AZERTY_KEY_B,M12_FLAG_BASIC_A2N,0x7D,0x7D,0x7D,0x15);//B / appel Bis
-			this->setKey(AZERTY_KEY_N,M12_FLAG_BASIC,0x7B,0x7B,0x7B,0);//N
-			this->setKey(GLFW_KEY_SPACE,M12_FLAG_BASIC,0x7F,0x7F,0x7F,0);//espace
-			this->setKey(GLFW_KEY_ENTER,M12_FLAG_BASIC,0x39,0x39,0x39,0);//entrée
-			this->setKey(GLFW_KEY_KP_ENTER,M12_FLAG_BASIC,0x39,0x39,0x39,0);
-			this->setKey(AZERTY_KEY_QUESTION,M12_FLAG_BASIC,0x6F,0x6F,0x6F,0);//,
-			this->setKey(GLFW_KEY_KP_DECIMAL,M12_FLAG_FORCE_SHIFT,0x6D,0x6D,0,0);//;
-			this->setKey(AZERTY_KEY_PERIOD,M12_FLAG_BASIC,0x6D,0x6D,0x6D,0);
-			this->setKey(GLFW_KEY_KP_DIVIDE,M12_FLAG_FORCE_SHIFT,0x3D,0x3D,0,0);//:
-			this->setKey(AZERTY_KEY_SLASH,M12_FLAG_BASIC,0x3D,0x3D,0x3D,0);
+			this->setKey(AZERTY_KEY_A,M12_FLAG_BASIC_A2N,0xBB,0xBB,0xBB,0x45,0);//A / appel Annuaire
+			this->setKey(AZERTY_KEY_Z,M12_FLAG_BASIC_A2N,0xB7,0xB7,0xB7,0x25,0);//Z / appel n°51
+			this->setKey(AZERTY_KEY_E,M12_FLAG_BASIC,0xB9,0xB9,0xB9,0,0);//E
+			this->setKey(AZERTY_KEY_R,M12_FLAG_BASIC_A2N,0xA9,0xA9,0xA9,0x33,0);//R / appel Répertoire
+			this->setKey(AZERTY_KEY_T,M12_FLAG_BASIC_A2N,0x97,0x97,0x97,0x35,0);//T / téléphone
+			this->setKey(AZERTY_KEY_Y,M12_FLAG_BASIC,0x87,0x87,0x87,0,0);//Y
+			this->setKey(AZERTY_KEY_U,M12_FLAG_BASIC,0x77,0x77,0x77,0,0);//U
+			this->setKey(AZERTY_KEY_I,M12_FLAG_BASIC_A2S,0x67,0x67,0x67,0x45,0);//I / Impr.
+			this->setKey(AZERTY_KEY_O,M12_FLAG_BASIC,0x69,0x69,0x69,0,0);//O
+			this->setKey(AZERTY_KEY_P,M12_FLAG_BASIC_A2N,0x57,0x57,0x57,0x23,0);//P / Volume +
+			this->setKey(AZERTY_KEY_Q,M12_FLAG_BASIC,0xBF,0xBF,0xBF,0,0);//Q
+			this->setKey(AZERTY_KEY_S,M12_FLAG_BASIC,0xBD,0xBD,0xBD,0,0);//S
+			this->setKey(AZERTY_KEY_D,M12_FLAG_BASIC,0xAB,0xAB,0xAB,0,0);//D
+			this->setKey(AZERTY_KEY_F,M12_FLAG_BASIC,0x99,0x99,0x99,0,0);//F
+			this->setKey(AZERTY_KEY_G,M12_FLAG_BASIC,0x8B,0x8B,0x8B,0,0);//G
+			this->setKey(AZERTY_KEY_H,M12_FLAG_BASIC,0x89,0x89,0x89,0,0);//H
+			this->setKey(AZERTY_KEY_J,M12_FLAG_BASIC,0x79,0x79,0x79,0,0);//J
+			this->setKey(AZERTY_KEY_K,M12_FLAG_BASIC,0x6B,0x6B,0x6B,0,0);//K
+			this->setKey(AZERTY_KEY_L,M12_FLAG_BASIC,0x59,0x59,0x59,0,0);//L
+			this->setKey(AZERTY_KEY_M,M12_FLAG_BASIC_A2N,0x3B,0x3B,0x3B,0x13,0);//M / Volume -
+			this->setKey(AZERTY_KEY_W,M12_FLAG_BASIC,0xAD,0xAD,0xAD,0,0);//W
+			this->setKey(AZERTY_KEY_X,M12_FLAG_BASIC,0x9B,0x9B,0x9B,0,0);//X
+			this->setKey(AZERTY_KEY_C,M12_FLAG_BASIC_A2N,0x8D,0x8D,0x8D,this->M12_SPECIAL_TOOGLE_HANDSET,0);//C / toogle handset
+			this->setKey(AZERTY_KEY_V,M12_FLAG_BASIC,0x8F,0x8F,0x8F,0,0);//V
+			this->setKey(AZERTY_KEY_B,M12_FLAG_BASIC_A2N,0x7D,0x7D,0x7D,0x15,0);//B / appel Bis
+			this->setKey(AZERTY_KEY_N,M12_FLAG_BASIC,0x7B,0x7B,0x7B,0,0);//N
+			this->setKey(GLFW_KEY_SPACE,M12_FLAG_BASIC,0x7F,0x7F,0x7F,0,0);//espace
+			this->setKey(GLFW_KEY_ENTER,M12_FLAG_BASIC,0x39,0x39,0x39,0,0);//entrée
+			this->setKey(GLFW_KEY_KP_ENTER,M12_FLAG_BASIC,0x39,0x39,0x39,0,0);
+			this->setKey(AZERTY_KEY_QUESTION,M12_FLAG_BASIC,0x6F,0x6F,0x6F,0,0);//,
+			this->setKey(GLFW_KEY_KP_DECIMAL,M12_FLAG_FORCE_SHIFT,0x6D,0x6D,0,0,0);//;
+			this->setKey(AZERTY_KEY_PERIOD,M12_FLAG_BASIC,0x6D,0x6D,0x6D,0,0);
+			this->setKey(GLFW_KEY_KP_DIVIDE,M12_FLAG_FORCE_SHIFT,0x3D,0x3D,0,0,0);//:
+			this->setKey(AZERTY_KEY_SLASH,M12_FLAG_BASIC,0x3D,0x3D,0x3D,0,0);
 			
-			this->setKey(GLFW_KEY_KP_0,M12_FLAG_BASIC,0x2F,0x2F,0x2F,0);//numpad 0
-			this->setKey(GLFW_KEY_KP_1,M12_FLAG_BASIC,0x27,0x27,0x27,0);//numpad 1
-			this->setKey(GLFW_KEY_KP_2,M12_FLAG_BASIC,0x17,0x17,0x17,0);//numpad 2
-			this->setKey(GLFW_KEY_KP_3,M12_FLAG_BASIC,0x21,0x21,0x21,0);//numpad 3
-			this->setKey(GLFW_KEY_KP_4,M12_FLAG_BASIC,0x19,0x19,0x19,0);//numpad 4
-			this->setKey(GLFW_KEY_KP_5,M12_FLAG_BASIC,0x29,0x29,0x29,0);//numpad 5
-			this->setKey(GLFW_KEY_KP_6,M12_FLAG_BASIC,0x11,0x11,0x11,0);//numpad 6
-			this->setKey(GLFW_KEY_KP_7,M12_FLAG_BASIC,0x2B,0x2B,0x2B,0);//numpad 7
-			this->setKey(GLFW_KEY_KP_8,M12_FLAG_BASIC,0x1B,0x1B,0x1B,0);//numpad 8
-			this->setKey(GLFW_KEY_KP_9,M12_FLAG_BASIC,0x2D,0x2D,0x2D,0);//numpad 9
+			this->setKey(GLFW_KEY_KP_0,M12_FLAG_BASIC,0x2F,0x2F,0x2F,0,0);//numpad 0
+			this->setKey(GLFW_KEY_KP_1,M12_FLAG_BASIC,0x27,0x27,0x27,0,0);//numpad 1
+			this->setKey(GLFW_KEY_KP_2,M12_FLAG_BASIC,0x17,0x17,0x17,0,0);//numpad 2
+			this->setKey(GLFW_KEY_KP_3,M12_FLAG_BASIC,0x21,0x21,0x21,0,0);//numpad 3
+			this->setKey(GLFW_KEY_KP_4,M12_FLAG_BASIC,0x19,0x19,0x19,0,0);//numpad 4
+			this->setKey(GLFW_KEY_KP_5,M12_FLAG_BASIC,0x29,0x29,0x29,0,0);//numpad 5
+			this->setKey(GLFW_KEY_KP_6,M12_FLAG_BASIC,0x11,0x11,0x11,0,0);//numpad 6
+			this->setKey(GLFW_KEY_KP_7,M12_FLAG_BASIC,0x2B,0x2B,0x2B,0,0);//numpad 7
+			this->setKey(GLFW_KEY_KP_8,M12_FLAG_BASIC,0x1B,0x1B,0x1B,0,0);//numpad 8
+			this->setKey(GLFW_KEY_KP_9,M12_FLAG_BASIC,0x2D,0x2D,0x2D,0,0);//numpad 9
 			
-			this->setKey(GLFW_KEY_F2,M12_FLAG_BASIC,0x95,0x95,0x95,0);//F2=Sommaire
-			this->setKey(GLFW_KEY_F3,M12_FLAG_BASIC,0x93,0x93,0x93,0);//F3=Guide
-			this->setKey(GLFW_KEY_F4,M12_FLAG_BASIC,0x85,0x85,0x85,0);//F4=Annulation
-			this->setKey(GLFW_KEY_F5,M12_FLAG_BASIC,0x83,0x83,0x83,0);//F5=Correction
-			this->setKey(GLFW_KEY_F6,M12_FLAG_BASIC,0x75,0x75,0x75,0);//F6=Retour
-			this->setKey(GLFW_KEY_F7,M12_FLAG_BASIC,0x73,0x73,0x73,0);//F7=Suite
-			this->setKey(GLFW_KEY_F8,M12_FLAG_BASIC,0x65,0x65,0x65,0);//F8=Répétition
-			this->setKey(GLFW_KEY_F9,M12_FLAG_BASIC,0x63,0x63,0x63,0);//F9=Envoi
+			this->setKey(GLFW_KEY_F2,M12_FLAG_BASIC,0x95,0x95,0x95,0,0);//F2=Sommaire
+			this->setKey(GLFW_KEY_F3,M12_FLAG_BASIC,0x93,0x93,0x93,0,0);//F3=Guide
+			this->setKey(GLFW_KEY_F4,M12_FLAG_BASIC,0x85,0x85,0x85,0,0);//F4=Annulation
+			this->setKey(GLFW_KEY_F5,M12_FLAG_BASIC,0x83,0x83,0x83,0,0);//F5=Correction
+			this->setKey(GLFW_KEY_F6,M12_FLAG_BASIC,0x75,0x75,0x75,0,0);//F6=Retour
+			this->setKey(GLFW_KEY_F7,M12_FLAG_BASIC,0x73,0x73,0x73,0,0);//F7=Suite
+			this->setKey(GLFW_KEY_F8,M12_FLAG_BASIC,0x65,0x65,0x65,0,0);//F8=Répétition
+			this->setKey(GLFW_KEY_F9,M12_FLAG_BASIC,0x63,0x63,0x63,0,0);//F9=Envoi
 			
-			this->setKey(AZERTY_KEY_SQUARE,M12_FLAG_BASIC,0x55,0x55,0x55,0);//²=On/Off
-			this->setKey(GLFW_KEY_BACKSPACE,M12_FLAG_BASIC,0x31,0x31,0x31,0);//Backspace=mem
-			this->setKey(GLFW_KEY_TAB,M12_FLAG_BASIC,0xB5,0xB5,0xB5,0);//Tab=Connex/Fin
-			this->setKey(GLFW_KEY_ESCAPE,M12_FLAG_BASIC,0xA5,0xA5,0xA5,0);//Echap=Esc
-			this->setKey(GLFW_KEY_CAPS_LOCK,M12_FLAG_BASIC,0x9F,0x9F,0x9F,0);//Min/Maj
+			this->setKey(AZERTY_KEY_SQUARE,M12_FLAG_BASIC,0x55,0x55,0x55,0,0);//²=On/Off
+			this->setKey(GLFW_KEY_BACKSPACE,M12_FLAG_BASIC,0x31,0x31,0x31,0,0);//Backspace=mem
+			this->setKey(GLFW_KEY_TAB,M12_FLAG_BASIC,0xB5,0xB5,0xB5,0,0);//Tab=Connex/Fin
+			this->setKey(GLFW_KEY_ESCAPE,M12_FLAG_BASIC,0xA5,0xA5,0xA5,0,0);//Echap=Esc
+			this->setKey(GLFW_KEY_CAPS_LOCK,M12_FLAG_BASIC,0x9F,0x9F,0x9F,0,0);//Min/Maj
 			
-			this->setKey(GLFW_KEY_UP,M12_FLAG_BASIC,0x5B,0x5B,0x5B,0);//flèche haut
-			this->setKey(GLFW_KEY_LEFT,M12_FLAG_BASIC,0x5D,0x5D,0x5D,0);//flèche gauche
-			this->setKey(GLFW_KEY_DOWN,M12_FLAG_BASIC,0x5F,0x5F,0x5F,0);//flèche bas
-			this->setKey(GLFW_KEY_RIGHT,M12_FLAG_BASIC,0x3F,0x3F,0x3F,0);//flèche right
+			this->setKey(GLFW_KEY_UP,M12_FLAG_BASIC,0x5B,0x5B,0x5B,0,0);//flèche haut
+			this->setKey(GLFW_KEY_LEFT,M12_FLAG_BASIC,0x5D,0x5D,0x5D,0,0);//flèche gauche
+			this->setKey(GLFW_KEY_DOWN,M12_FLAG_BASIC,0x5F,0x5F,0x5F,0,0);//flèche bas
+			this->setKey(GLFW_KEY_RIGHT,M12_FLAG_BASIC,0x3F,0x3F,0x3F,0,0);//flèche right
 			
-			this->setKey(AZERTY_KEY_1,M12_FLAG_BASIC,0xB3,0xB3,0xB3,0);//&
-			this->setKey(AZERTY_KEY_2,M12_FLAG_BASIC_A2C,0xB1,0xB1,0xB1,0x19);//é / numpad 4 (ctrl)
-			this->setKey(AZERTY_KEY_3,M12_FLAG_BASIC_A2N,0xA7,0xA7,0xA7,0x1D);//" / #
-			this->setKey(AZERTY_KEY_4,M12_FLAG_BASIC_A2C,0xA1,0xA1,0xA1,0x27);//' / numpad 1 (ctrl)
-			this->setKey(AZERTY_KEY_5,M12_FLAG_BASIC_A2S,0x91,0x91,0x91,0x1F);//( / *
-			this->setKey(GLFW_KEY_KP_SUBTRACT,M12_FLAG_FORCE_NO_SHIFT,0x81,0x81,0x81,0);//-
-			this->setKey(AZERTY_KEY_6,M12_FLAG_BASIC_A2C,0x81,0x81,0x81,0x17);//- / numpad 2 (ctrl)
-			this->setKey(AZERTY_KEY_7,M12_FLAG_BASIC_A2C,0x71,0x71,0x71,0x29);//è / numpad 5 (ctrl)
-			this->setKey(AZERTY_KEY_9,M12_FLAG_BASIC_A2S,0x51,0x51,0x51,0x2F);//ç / numpad 0 (shift)
-			this->setKey(AZERTY_KEY_0,M12_FLAG_BASIC_A2C,0x53,0x53,0x53,0x73);//à / Suite (ctrl)
-			this->setKey(AZERTY_KEY_DEGREE,M12_FLAG_BASIC_A2S,0x37,0x37,0x37,0x1D);//) / #
+			this->setKey(AZERTY_KEY_1,M12_FLAG_BASIC,0xB3,0xB3,0xB3,0,0);//&
+			this->setKey(AZERTY_KEY_2,M12_FLAG_BASIC_A2C,0xB1,0xB1,0xB1,0x19,0);//é / numpad 4 (ctrl)
+			this->setKey(AZERTY_KEY_3,M12_FLAG_BASIC_A2N,0xA7,0xA7,0xA7,0x1D,0);//" / #
+			this->setKey(AZERTY_KEY_4,M12_FLAG_BASIC_A2C,0xA1,0xA1,0xA1,0x27,0);//' / numpad 1 (ctrl)
+			this->setKey(AZERTY_KEY_5,M12_FLAG_BASIC_A2S,0x91,0x91,0x91,0x1F,0);//( / *
+			this->setKey(GLFW_KEY_KP_SUBTRACT,M12_FLAG_FORCE_NO_SHIFT,0x81,0x81,0x81,0,0);//-
+			this->setKey(AZERTY_KEY_6,M12_FLAG_BASIC_A2C,0x81,0x81,0x81,0x17,0);//- / numpad 2 (ctrl)
+			this->setKey(AZERTY_KEY_7,M12_FLAG_BASIC_A2C,0x71,0x71,0x71,0x29,0);//è / numpad 5 (ctrl)
+			this->setKey(AZERTY_KEY_9,M12_FLAG_BASIC_A2S,0x51,0x51,0x51,0x2F,0);//ç / numpad 0 (shift)
+			this->setKey(AZERTY_KEY_0,M12_FLAG_BASIC_A2C,0x53,0x53,0x53,0x73,0);//à / Suite (ctrl)
+			this->setKey(AZERTY_KEY_DEGREE,M12_FLAG_BASIC_A2S,0x37,0x37,0x37,0x1D,0);//) / #
 			
-			this->setKey(AZERTY_KEY_8,M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2S,0x2D,0x61,0x61,0x21);//numpad 9 (shift) / !  / ! / numpad 3 (shift)
-			this->setKey(AZERTY_KEY_SECTION,M12_FLAG_BASIC,0x61,0x11,0x61,0);// ! / numpad 6 / !
-			this->setKey(GLFW_KEY_KP_MULTIPLY,M12_FLAG_FORCE_NO_SHIFT,0x1F,0x1F,0x1F,0);//*
-			this->setKey(AZERTY_KEY_MU,M12_FLAG_N2N|M12_FLAG_S2_|M12_FLAG_C2C|M12_FLAG_A2_,0x1F,0,0x1F,0);
-			this->setKey(AZERTY_KEY_DIAERESIS,M12_FLAG_N2C|M12_FLAG_S2C|M12_FLAG_C2C|M12_FLAG_A2_,0x95,0x93,0x95,0);//Sommaire (ctrl) / Guide (ctrl) / Sommaire (ctrl)
-			this->setKey(AZERTY_KEY_POUND,M12_FLAG_N2S|M12_FLAG_S2C|M12_FLAG_C2S|M12_FLAG_A2_,0x19,0x85,0x19,0);//numpad 4 (shift) / Annulation (ctrl) / numpad 4 (shift)
-			this->setKey(AZERTY_KEY_PERCENT,M12_FLAG_N2C|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2_,0x83,0x29,0x83,0);//Correction (ctrl) / numpad 5 (shift) / Correction (ctrl)
-			this->setKey(GLFW_KEY_KP_EQUAL,M12_FLAG_FORCE_SHIFT,0x1B,0x1B,0,0);//numpad 8 (shift)
-			this->setKey(GLFW_KEY_KP_ADD,M12_FLAG_FORCE_SHIFT,0x2B,0x2B,0,0);//numpad 7 (shift)
-			this->setKey(AZERTY_KEY_PLUS,M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2_|M12_FLAG_A2C,0x1B,0x2B,0,0x21);//numpad 8 (shift) / numpad 7 (shift) / numpad 3 (ctrl)
-			this->setKey(AZERTY_KEY_GREATER_THAN,M12_FLAG_FORCE_SHIFT,0x27,0x17,0,0);//numpad 1 (shift) / numpad 2 (shift)
+			this->setKey(AZERTY_KEY_8,M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2S,0x2D,0x61,0x61,0x21,0);//numpad 9 (shift) / !  / ! / numpad 3 (shift)
+			this->setKey(AZERTY_KEY_SECTION,M12_FLAG_BASIC,0x61,0x11,0x61,0,0);// ! / numpad 6 / !
+			this->setKey(GLFW_KEY_KP_MULTIPLY,M12_FLAG_FORCE_NO_SHIFT,0x1F,0x1F,0x1F,0,0);//*
+			this->setKey(AZERTY_KEY_MU,M12_FLAG_N2N|M12_FLAG_S2_|M12_FLAG_C2C|M12_FLAG_A2_,0x1F,0,0x1F,0,0);
+			this->setKey(AZERTY_KEY_DIAERESIS,M12_FLAG_N2C|M12_FLAG_S2C|M12_FLAG_C2C|M12_FLAG_A2_,0x95,0x93,0x95,0,0);//Sommaire (ctrl) / Guide (ctrl) / Sommaire (ctrl)
+			this->setKey(AZERTY_KEY_POUND,M12_FLAG_N2S|M12_FLAG_S2C|M12_FLAG_C2S|M12_FLAG_A2_,0x19,0x85,0x19,0,0);//numpad 4 (shift) / Annulation (ctrl) / numpad 4 (shift)
+			this->setKey(AZERTY_KEY_PERCENT,M12_FLAG_N2C|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2_,0x83,0x29,0x83,0,0);//Correction (ctrl) / numpad 5 (shift) / Correction (ctrl)
+			this->setKey(GLFW_KEY_KP_EQUAL,M12_FLAG_FORCE_SHIFT,0x1B,0x1B,0,0,0);//numpad 8 (shift)
+			this->setKey(GLFW_KEY_KP_ADD,M12_FLAG_FORCE_SHIFT,0x2B,0x2B,0,0,0);//numpad 7 (shift)
+			this->setKey(AZERTY_KEY_PLUS,M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2_|M12_FLAG_A2C,0x1B,0x2B,0,0x21,0);//numpad 8 (shift) / numpad 7 (shift) / numpad 3 (ctrl)
+			this->setKey(AZERTY_KEY_GREATER_THAN,M12_FLAG_FORCE_SHIFT,0x27,0x17,0,0,0);//numpad 1 (shift) / numpad 2 (shift)
 		}
 		
 		void InputTranslationWidget(){
 			ImGui::Text("Les touches de l'émulateur sont les suivantes:");
-			if (ImGui::BeginTable("Touche",5,ImGuiTableFlags_Borders|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
+			if (ImGui::BeginTable("Touche",6,ImGuiTableFlags_Borders|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
 				ImGui::TableSetupColumn("Touche physique", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (Shift)", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (Ctrl)", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (AltGr)", ImGuiTableColumnFlags_None);
+				ImGui::TableSetupColumn("Action (Shift+AltGr)", ImGuiTableColumnFlags_None);
 				ImGui::TableHeadersRow();
 				for (int i: this->tableOrder){
-					if (this->translationKeyTable[i][0]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_)){
+					if (this->translationKeyTableM[i]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)){
 						ImGui::TableNextRow();
 						ImGui::TableSetColumnIndex(0);
 						ImGui::Text("%s",this->getKeyName(i,0));
-						if ((this->translationKeyTable[i][0]&M12_FLAG_N2N)!=M12_FLAG_N2_){
+						if ((this->translationKeyTableM[i]&M12_FLAG_N2N)!=M12_FLAG_N2_){
 							ImGui::TableSetColumnIndex(1);
-							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTable[i][1],
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_N2S),
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_N2C)
+							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][0],
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_N2S),
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_N2C)
 							));
 						}
-						if ((this->translationKeyTable[i][0]&M12_FLAG_S2N)!=M12_FLAG_S2_){
+						if ((this->translationKeyTableM[i]&M12_FLAG_S2N)!=M12_FLAG_S2_){
 							ImGui::TableSetColumnIndex(2);
-							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTable[i][2],
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_S2S),
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_S2C)
+							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][1],
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_S2S),
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_S2C)
 							));
 						}
-						if ((this->translationKeyTable[i][0]&M12_FLAG_C2N)!=M12_FLAG_C2_){
+						if ((this->translationKeyTableM[i]&M12_FLAG_C2N)!=M12_FLAG_C2_){
 							ImGui::TableSetColumnIndex(3);
-							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTable[i][3],
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_C2S),
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_C2C)
+							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][2],
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_C2S),
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_C2C)
 							));
 						}
-						if ((this->translationKeyTable[i][0]&M12_FLAG_A2N)!=M12_FLAG_A2_){
+						if ((this->translationKeyTableM[i]&M12_FLAG_A2N)!=M12_FLAG_A2_){
 							ImGui::TableSetColumnIndex(4);
-							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTable[i][4],
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_A2S),
-																(bool)(this->translationKeyTable[i][0]&M12_FLAG_A2C)
+							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][3],
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_A2S),
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_A2C)
+							));
+						}
+						if ((this->translationKeyTableM[i]&M12_FLAG_SA2N)!=M12_FLAG_SA2_){
+							ImGui::TableSetColumnIndex(5);
+							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][4],
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_SA2S),
+																(bool)(this->translationKeyTableM[i]&M12_FLAG_SA2C)
 							));
 						}
 					}
@@ -470,12 +483,12 @@ class KeyboardInput{
 					kbs.ctrl=kbs.ctrl||glfwGetKey(window,ck);
 				}
 				
-				if (this->translationKeyTable[key][1]==0x9D||
-					this->translationKeyTable[key][1]==0xA3||
-					this->translationKeyTable[key][1]==0xAF||
-					this->translationKeyTable[key][1]==this->M12_SPECIAL_ALT_KEY){
+				if (this->translationKeyTableK[key][0]==0x9D||
+					this->translationKeyTableK[key][0]==0xA3||
+					this->translationKeyTableK[key][0]==0xAF||
+					this->translationKeyTableK[key][0]==this->M12_SPECIAL_ALT_KEY){
 					kbs.key=this->currentKeyboardState.key;
-					vkey=this->translationKeyTable[key][1];
+					vkey=this->translationKeyTableK[key][0];
 				}
 				else if (action==GLFW_PRESS){
 					bool altgr=false;
@@ -483,29 +496,37 @@ class KeyboardInput{
 						altgr=altgr||glfwGetKey(window,ak);
 					}
 					if (altgr){
-						if ((this->translationKeyTable[key][0]&M12_FLAG_A2N)==M12_FLAG_A2_) kbs.key=0;
-						else kbs.key=this->translationKeyTable[key][4];
-						kbs.shift=((this->translationKeyTable[key][0]&M12_FLAG_A2N)==M12_FLAG_A2S);
-						kbs.ctrl=((this->translationKeyTable[key][0]&M12_FLAG_A2N)==M12_FLAG_A2C);
+						if (kbs.shift){
+							if ((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][4];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2C);
+						}
+						else{
+							if ((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][3];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2C);
+						}
 					}
 					else{
 						if (kbs.shift==kbs.ctrl){
-							if ((this->translationKeyTable[key][0]&M12_FLAG_N2N)==M12_FLAG_N2_) kbs.key=0;
-							else kbs.key=this->translationKeyTable[key][1];
-							kbs.shift=((this->translationKeyTable[key][0]&M12_FLAG_N2N)==M12_FLAG_N2S);
-							kbs.ctrl=((this->translationKeyTable[key][0]&M12_FLAG_N2N)==M12_FLAG_N2C);
+							if ((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][0];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2C);
 						}
 						else if (kbs.shift){
-							if ((this->translationKeyTable[key][0]&M12_FLAG_S2N)==M12_FLAG_S2_) kbs.key=0;
-							else kbs.key=this->translationKeyTable[key][2];
-							kbs.shift=((this->translationKeyTable[key][0]&M12_FLAG_S2N)==M12_FLAG_S2S);
-							kbs.ctrl=((this->translationKeyTable[key][0]&M12_FLAG_S2N)==M12_FLAG_S2C);
+							if ((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][1];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2C);
 						}
 						else{
-							if ((this->translationKeyTable[key][0]&M12_FLAG_C2N)==M12_FLAG_C2_) kbs.key=0;
-							else kbs.key=this->translationKeyTable[key][3];
-							kbs.shift=((this->translationKeyTable[key][0]&M12_FLAG_C2N)==M12_FLAG_C2S);
-							kbs.ctrl=((this->translationKeyTable[key][0]&M12_FLAG_C2N)==M12_FLAG_C2C);
+							if ((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][2];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2C);
 						}
 					}
 					vkey=kbs.key;
@@ -1379,7 +1400,8 @@ class KeyboardInput{
 		}
 	private:
 		
-		unsigned char translationKeyTable[GLFW_KEY_LAST+1][5]={0};
+		unsigned short translationKeyTableM[GLFW_KEY_LAST+1]={0};
+		unsigned char translationKeyTableK[GLFW_KEY_LAST+1][5]={0};
 		std::vector<int> shiftKeys,ctrlKeys,fnctKeys,altgrKeys;
 		std::vector<int> tableOrder;
 		char keyName[11]={0};
