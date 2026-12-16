@@ -382,9 +382,9 @@ target_link_libraries(imgui
 
 target_compile_definitions(imgui
 	PRIVATE
-		IMGUI_DISABLE_OBSOLETE_FUNCTIONS
-		IMGUI_DISABLE_DEBUG_TOOLS
-		IMGUI_DISABLE_DEMO_WINDOWS
+		$<$<CONFIG:Release>:IMGUI_DISABLE_OBSOLETE_FUNCTIONS>
+		$<$<CONFIG:Release>:IMGUI_DISABLE_DEBUG_TOOLS>
+		$<$<CONFIG:Release>:IMGUI_DISABLE_DEMO_WINDOWS>
 )
 
 target_sources(imgui
