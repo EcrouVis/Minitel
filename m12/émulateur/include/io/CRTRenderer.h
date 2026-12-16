@@ -167,7 +167,7 @@ class CRTRenderer{
 			-1, -1,
 		};
 		
-		const char* VS="\
+		static constexpr char VS[]="\
 #version 330 core\n\
 layout(location=0) in vec2 vertexPosition;\n\
 out vec2 pos;\n\
@@ -178,7 +178,7 @@ void main(){\n\
 }\n\
 			";
 		GLuint VertexShaderID;
-		const char* FS="\
+		static constexpr char FS[]="\
 #version 330 core\n\
 in vec2 pos;\n\
 out vec4 color;\n\
@@ -230,7 +230,8 @@ void main(){\n\
 			int Ilength=0;
 			char* info=NULL;
 			
-			glShaderSource(this->VertexShaderID,1,&this->VS,NULL);
+			const char* SA=this->VS;
+			glShaderSource(this->VertexShaderID,1,&SA,NULL);
 			glCompileShader(this->VertexShaderID);
 			glGetShaderiv(this->VertexShaderID, GL_COMPILE_STATUS, &R);
 			glGetShaderiv(this->VertexShaderID, GL_INFO_LOG_LENGTH, &Ilength);
@@ -242,7 +243,8 @@ void main(){\n\
 				info=NULL;
 			}
 			
-			glShaderSource(this->FragmentShaderID,1,&this->FS,NULL);
+			SA=this->FS;
+			glShaderSource(this->FragmentShaderID,1,&SA,NULL);
 			glCompileShader(this->FragmentShaderID);
 			glGetShaderiv(this->FragmentShaderID, GL_COMPILE_STATUS, &R);
 			glGetShaderiv(this->FragmentShaderID, GL_INFO_LOG_LENGTH, &Ilength);

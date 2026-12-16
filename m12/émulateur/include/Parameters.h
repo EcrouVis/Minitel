@@ -132,8 +132,8 @@ struct P_CRT{
 	float decay;
 	bool scanline;
 	float width_factor=2./3.;
-	const float width=480;
-	const float height=250;
+	static constexpr float width=480;
+	static constexpr float height=250;
 	bool bilinear_filter=false;
 	bool display_effects=false;
 	bool error_loading_texture=false;
@@ -164,10 +164,10 @@ struct P_Debug{
 	imguiTS7514REGView mreg;
 };
 struct P_Info{
-	const char* title="Minitel 12 Philips";
-	const char* version=M12_VERSION;
-	const char* programmers="Yves Landemarre";
-	const char* releases="https://github.com/EcrouVis/Minitel/releases";
+	static constexpr char title[]="Minitel 12 Philips";
+	static constexpr char version[]=M12_VERSION;
+	static constexpr char programmers[]="Yves Landemarre";
+	static constexpr char releases[]="https://github.com/EcrouVis/Minitel/releases";
 	bool check_update_startup=true;
 	bool check_update_prerelease=true;
 	constexpr static License lib_licenses[]={

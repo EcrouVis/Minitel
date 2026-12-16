@@ -119,7 +119,7 @@ void sfr80C32Window(imgui80C32SFRView* sfrView){
 	char b[]=": 0x\0\0\0";
 	unsigned char v_sfr;
 	
-	const char* n_sfr[]={"ACC","B","DPH","DPL","IE","IP","P0","P1","P2","P3","PCON","PSW","RCAP2H","RCAP2L","SBUF","SCON","SP","TCON","T2CON","TH0","TH1","TH2","TL0","TL1","TL2","TMOD"};
+	static constexpr const char* n_sfr[]={"ACC","B","DPH","DPL","IE","IP","P0","P1","P2","P3","PCON","PSW","RCAP2H","RCAP2L","SBUF","SCON","SP","TCON","T2CON","TH0","TH1","TH2","TL0","TL1","TL2","TMOD"};
 	std::atomic_uchar* p_sfr[]={sfrView->ACC,sfrView->B,sfrView->DPH,sfrView->DPL,sfrView->IE,sfrView->IP,sfrView->P0,sfrView->P1,sfrView->P2,sfrView->P3,sfrView->PCON,
 								sfrView->PSW,sfrView->RCAP2H,sfrView->RCAP2L,sfrView->SBUF,sfrView->SCON,sfrView->SP,sfrView->TCON,sfrView->T2CON,sfrView->TH0,sfrView->TH1,
 								sfrView->TH2,sfrView->TL0,sfrView->TL1,sfrView->TL2,sfrView->TMOD};
@@ -142,7 +142,7 @@ void regTS9347Window(imguiTS9347REGView* regView){
 	char b[]=": 0x\0\0\0";
 	unsigned char v_reg;
 	
-	const char* n_reg[]={"STATUS","COMMAND","R1","R2","R3","R4","R5","R6","R7","DOR","ROR","TGS","PAT","MAT"};
+	static constexpr const char* n_reg[]={"STATUS","COMMAND","R1","R2","R3","R4","R5","R6","R7","DOR","ROR","TGS","PAT","MAT"};
 	std::atomic_uchar* p_reg[]={regView->STATUS,regView->COMMAND,regView->R1,regView->R2,regView->R3,regView->R4,regView->R5,regView->R6,regView->R7,regView->DOR,regView->ROR,regView->TGS,regView->PAT,regView->MAT};
 	for (unsigned int i=0;i<sizeof(n_reg)/sizeof(*n_reg);i++){
 		ImGui::Text("%s",n_reg[i]);
@@ -163,7 +163,7 @@ void regTS7514Window(imguiTS7514REGView* regView){
 	char b[]=": 0x\0\0\0";
 	unsigned char v_reg;
 	
-	const char* n_reg[]={"RPROG","RDTMF","RATE","RWLO","RPTF","RPRF","RHDL","RPRX"};
+	static constexpr const char* n_reg[]={"RPROG","RDTMF","RATE","RWLO","RPTF","RPRF","RHDL","RPRX"};
 	std::atomic_uchar* p_reg[]={regView->RPROG,regView->RDTMF,regView->RATE,regView->RWLO,regView->RPTF,regView->RPRF,regView->RHDL,regView->RPRX};
 	for (unsigned int i=0;i<sizeof(n_reg)/sizeof(*n_reg);i++){
 		ImGui::Text("%s",n_reg[i]);

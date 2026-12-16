@@ -608,8 +608,8 @@ class TS7514{//TODO: correct sample gains
 					nTx_d=0;
 					unsigned char rptf=this->REG[this->RPTF].load(std::memory_order_relaxed);
 					unsigned char rdtmf=this->REG[this->RDTMF].load(std::memory_order_relaxed);
-					const unsigned short lf[4]={line_DTMF_697Hz,line_DTMF_770Hz,line_DTMF_852Hz,line_DTMF_941Hz};
-					const unsigned short hf[4]={line_DTMF_1209Hz,line_DTMF_1336Hz,line_DTMF_1477Hz,line_DTMF_1633Hz};
+					constexpr unsigned short lf[4]={line_DTMF_697Hz,line_DTMF_770Hz,line_DTMF_852Hz,line_DTMF_941Hz};
+					constexpr unsigned short hf[4]={line_DTMF_1209Hz,line_DTMF_1336Hz,line_DTMF_1477Hz,line_DTMF_1633Hz};
 					if (rptf==0||rptf==0x08) nTx_d|=lf[rdtmf&0x03];
 					if (rptf==0||rptf==0x04) nTx_d|=hf[rdtmf>>2];
 				}
@@ -641,8 +641,8 @@ class TS7514{//TODO: correct sample gains
 				rx=this->Rx_dout;
 			}
 			bool dcd;
-			const unsigned short MC_filter=line_DTMF_1209Hz|line_v23_1200bps_1|line_DTMF_1336Hz|line_DTMF_1477Hz|line_DTMF_1633Hz|line_v23_1200bps_0;//1kHz-2.5kHz
-			const unsigned short BC_filter=line_v23_75bps_1|line_call_progress_tone|line_v23_75bps_0;//wide: 300Hz-600Hz / narrow: 350Hz-500Hz
+			constexpr unsigned short MC_filter=line_DTMF_1209Hz|line_v23_1200bps_1|line_DTMF_1336Hz|line_DTMF_1477Hz|line_DTMF_1633Hz|line_v23_1200bps_0;//1kHz-2.5kHz
+			constexpr unsigned short BC_filter=line_v23_75bps_1|line_call_progress_tone|line_v23_75bps_0;//wide: 300Hz-600Hz / narrow: 350Hz-500Hz
 			if ((bool)(rx&line_analog)){
 				rx=this->Rx_din_analog&(MC_filter|BC_filter);
 				dcd=(bool)(this->Rx_din_analog&line_analog);

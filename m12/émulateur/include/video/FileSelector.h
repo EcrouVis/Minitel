@@ -81,8 +81,8 @@ class ROMSelector{
 	private:
 		char* searchDir=NULL;
 		
-		const char* ext[6]={".rom",".bin",".erom",".dmp",".dump",""};
-		const size_t file_size=0x40000;
+		static constexpr const char* ext[6]={".rom",".bin",".erom",".dmp",".dump",""};
+		static constexpr size_t file_size=0x40000;
 		
 		char* ROMSelected=NULL;
 		std::vector<char*> ROMCandidate;
@@ -227,8 +227,8 @@ class RAMSelector{
 	private:
 		char* searchDir=NULL;
 		
-		const char* ext[4]={".raw",".bin",".ram",".eram"};
-		const size_t file_size=0x10000;
+		static constexpr const char* ext[4]={".raw",".bin",".ram",".eram"};
+		static constexpr  size_t file_size=0x10000;
 		
 		char* RAMSelected=NULL;
 		std::vector<char*> RAMCandidate;
@@ -390,7 +390,7 @@ class CharsetSelector{
 	private:
 		char* searchDir=NULL;
 		
-		const char* ext[5]={".png",".jpg",".bmp",".jpeg",".gif"};
+		static constexpr const char* ext[5]={".png",".jpg",".bmp",".jpeg",".gif"};
 		
 		char* CharsetSelected=NULL;
 		std::vector<char*> CharsetCandidate;
