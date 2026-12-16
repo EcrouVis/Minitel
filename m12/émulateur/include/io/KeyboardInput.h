@@ -2,6 +2,7 @@
 #define KEYBOARDINPUT_H
 #include <atomic>
 #include "circuit/Keyboard.h"
+#include <algorithm>
 
 //translation table: physical key -> M12 key
 constexpr unsigned short M12_FLAG_N2_=0x0000;//no key defined
@@ -37,36 +38,6 @@ class KeyboardInput{
 		static constexpr unsigned char M12_SPECIAL_TOOGLE_HANDSET=0xC7;
 		static constexpr unsigned char M12_SPECIAL_ALT_KEY=0xC9;
 		static constexpr unsigned char M12_SPECIAL_TEST=0xCB;
-		
-		void eraseTable(){
-			memset(this->translationKeyTableM,M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_,sizeof(this->translationKeyTableM));
-			this->shiftKeys.clear();
-			this->ctrlKeys.clear();
-			this->fnctKeys.clear();
-			this->altgrKeys.clear();
-			this->tableOrder.clear();
-		}
-		
-		void setKey(int key, unsigned char flags, unsigned char N, unsigned char S, unsigned char C, unsigned char A, unsigned char SA){
-			if (key>GLFW_KEY_LAST) return;
-			this->tableOrder.push_back(key);
-			if (N==0x9D||N==0xA3||N==0xAF||N==this->M12_SPECIAL_ALT_KEY){//virtual modifier key or AltGr
-				if (N==0x9D) this->ctrlKeys.push_back(key);
-				else if (N==0xA3) this->fnctKeys.push_back(key);
-				else if (N==0xAF) this->shiftKeys.push_back(key);
-				else this->altgrKeys.push_back(key);
-				this->translationKeyTableM[key]=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N|M12_FLAG_SA2N;
-				this->translationKeyTableK[key][0]=this->translationKeyTableK[key][1]=this->translationKeyTableK[key][2]=this->translationKeyTableK[key][3]=this->translationKeyTableK[key][4]=N;
-			}
-			else{
-				this->translationKeyTableM[key]=flags;
-				this->translationKeyTableK[key][0]=N;
-				this->translationKeyTableK[key][1]=S;
-				this->translationKeyTableK[key][2]=C;
-				this->translationKeyTableK[key][3]=A;
-				this->translationKeyTableK[key][4]=SA;
-			}
-		}
 		
 		void setTranslationTableAZERTY(){
 			constexpr unsigned char M12_FLAG_BASIC=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2_|M12_FLAG_SA2_;
@@ -234,6 +205,7 @@ class KeyboardInput{
 		
 		void InputTranslationWidget(){
 			ImGui::Text("Les touches de l'émulateur sont les suivantes:");
+			int removeKey=0;
 			if (ImGui::BeginTable("Touche",6,ImGuiTableFlags_Borders|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
 				ImGui::TableSetupColumn("Touche physique", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_None);
@@ -242,11 +214,37 @@ class KeyboardInput{
 				ImGui::TableSetupColumn("Action (AltGr)", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (Shift+AltGr)", ImGuiTableColumnFlags_None);
 				ImGui::TableHeadersRow();
-				for (int i: this->tableOrder){
+				for (size_t n=0;n<this->tableOrder.size();n++){
+					int i=this->tableOrder[n];
 					if (this->translationKeyTableM[i]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)){
+						ImGui::PushID(n);
 						ImGui::TableNextRow();
 						ImGui::TableSetColumnIndex(0);
-						ImGui::Text("%s",this->getKeyName(i,0));
+						if (ImGui::Button("×")){
+							removeKey=i;
+						}
+						ImGui::SameLine();
+						ImGui::Selectable(this->getKeyName(i,0));
+						if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)){
+							ImGui::SetDragDropPayload("DND_KEY_INDEX", &n, sizeof(size_t));
+							ImGui::Text("Déplacer %s",this->getKeyName(i,0));
+							ImGui::EndDragDropSource();
+						}
+						if (ImGui::BeginDragDropTarget()){
+							if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("DND_KEY_INDEX")){
+								size_t payload_n = *(const size_t*)payload->Data;
+								int v=this->tableOrder[payload_n];
+								if (n<payload_n){
+									this->tableOrder.erase(this->tableOrder.begin()+payload_n);
+									this->tableOrder.insert(this->tableOrder.begin()+n,v);
+								}
+								else if (n>payload_n){
+									this->tableOrder.insert(this->tableOrder.begin()+n+1,v);
+									this->tableOrder.erase(this->tableOrder.begin()+payload_n);
+								}
+							}
+							ImGui::EndDragDropTarget();
+						}
 						if ((this->translationKeyTableM[i]&M12_FLAG_N2N)!=M12_FLAG_N2_){
 							ImGui::TableSetColumnIndex(1);
 							ImGui::Text("%s",this->getM12KeyName(this->translationKeyTableK[i][0],
@@ -282,16 +280,1128 @@ class KeyboardInput{
 																(bool)(this->translationKeyTableM[i]&M12_FLAG_SA2C)
 							));
 						}
+						ImGui::PopID();
 					}
 				}
+				
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				bool couldNotBind=((this->bindedKey==GLFW_KEY_UNKNOWN)?true:(this->translationKeyTableM[this->bindedKey]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)))||this->bindKey||(this->bindedVKeyM==(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_));
+				if (couldNotBind) ImGui::BeginDisabled();
+					if (ImGui::Button("+")){
+						this->setKey(this->bindedKey,this->bindedVKeyM,this->bindedVKeyK[0],this->bindedVKeyK[1],this->bindedVKeyK[2],this->bindedVKeyK[3],this->bindedVKeyK[4]);
+						this->bindedKey=GLFW_KEY_UNKNOWN;
+						this->bindedVKeyM=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_);
+						this->bindedVKeyK[0]=this->bindedVKeyK[1]=this->bindedVKeyK[2]=this->bindedVKeyK[3]=this->bindedVKeyK[4]=0;
+					}
+				if (couldNotBind){
+					if (ImGui::BeginItemTooltip()){
+						if (this->bindKey) ImGui::Text("Touche en cours de liaison");
+						else if (this->bindedKey==GLFW_KEY_UNKNOWN) ImGui::Text("Pas de touches liées");
+						else if (this->translationKeyTableM[this->bindedKey]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)) ImGui::Text("Touche déjà liée");
+						else if (this->bindedVKeyM==(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)) ImGui::Text("Pas d'action liée à la touche");
+						ImGui::EndTooltip();
+					}
+					ImGui::EndDisabled();
+				}
+				
+				ImGui::SameLine();
+				if (this->bindKey){
+					if (ImGui::Selectable("Annuler")){
+						this->bindedKey=GLFW_KEY_UNKNOWN;
+						this->bindKey=false;
+					}
+				}
+				else if (ImGui::Selectable((this->bindedKey!=GLFW_KEY_UNKNOWN)?this->getKeyName(this->bindedKey,0):"Lier une touche")) this->bindKey=true;
+				
+				bool shift,ctrl;
+				unsigned char vkey;
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushID(this->tableOrder.size());
+				vkey=this->bindedVKeyK[0];
+				shift=(bool)(this->bindedVKeyM&M12_FLAG_N2S);
+				ctrl=(bool)(this->bindedVKeyM&M12_FLAG_N2C);
+				if (shift&&ctrl){
+					shift=false;
+					ctrl=false;
+				}
+				if (this->selectVKey(&vkey,&shift,&ctrl)){
+					this->bindedVKeyK[0]=vkey;
+					this->bindedVKeyM&=~M12_FLAG_N2N;
+					if (vkey!=0){
+						if (shift) this->bindedVKeyM|=M12_FLAG_N2S;
+						else if (ctrl) this->bindedVKeyM|=M12_FLAG_N2C;
+						else this->bindedVKeyM|=M12_FLAG_N2N;
+					}
+					if ((this->bindedVKeyM&M12_FLAG_S2N)==M12_FLAG_S2_){
+						this->bindedVKeyK[1]=vkey;
+						this->bindedVKeyM|=M12_FLAG_S2S;
+					}
+					if ((this->bindedVKeyM&M12_FLAG_C2N)==M12_FLAG_C2_){
+						this->bindedVKeyK[2]=vkey;
+						this->bindedVKeyM|=M12_FLAG_C2C;
+					}
+				}
+				ImGui::PopID();
+				
+				ImGui::TableSetColumnIndex(2);
+				ImGui::PushID(this->tableOrder.size()+1);
+				vkey=this->bindedVKeyK[1];
+				shift=(bool)(this->bindedVKeyM&M12_FLAG_S2S);
+				ctrl=(bool)(this->bindedVKeyM&M12_FLAG_S2C);
+				if (shift&&ctrl){
+					shift=false;
+					ctrl=false;
+				}
+				if (this->selectVKey(&vkey,&shift,&ctrl)){
+					this->bindedVKeyK[1]=vkey;
+					this->bindedVKeyM&=~M12_FLAG_S2N;
+					if (vkey!=0){
+						if (shift) this->bindedVKeyM|=M12_FLAG_S2S;
+						else if (ctrl) this->bindedVKeyM|=M12_FLAG_S2C;
+						else this->bindedVKeyM|=M12_FLAG_S2N;
+					}
+				}
+				ImGui::PopID();
+				
+				ImGui::TableSetColumnIndex(3);
+				ImGui::PushID(this->tableOrder.size()+2);
+				vkey=this->bindedVKeyK[2];
+				shift=(bool)(this->bindedVKeyM&M12_FLAG_C2S);
+				ctrl=(bool)(this->bindedVKeyM&M12_FLAG_C2C);
+				if (shift&&ctrl){
+					shift=false;
+					ctrl=false;
+				}
+				if (this->selectVKey(&vkey,&shift,&ctrl)){
+					this->bindedVKeyK[2]=vkey;
+					this->bindedVKeyM&=~M12_FLAG_C2N;
+					if (vkey!=0){
+						if (shift) this->bindedVKeyM|=M12_FLAG_C2S;
+						else if (ctrl) this->bindedVKeyM|=M12_FLAG_C2C;
+						else this->bindedVKeyM|=M12_FLAG_C2N;
+					}
+				}
+				ImGui::PopID();
+				
+				ImGui::TableSetColumnIndex(4);
+				ImGui::PushID(this->tableOrder.size()+3);
+				vkey=this->bindedVKeyK[3];
+				shift=(bool)(this->bindedVKeyM&M12_FLAG_A2S);
+				ctrl=(bool)(this->bindedVKeyM&M12_FLAG_A2C);
+				if (shift&&ctrl){
+					shift=false;
+					ctrl=false;
+				}
+				if (this->selectVKey(&vkey,&shift,&ctrl)){
+					this->bindedVKeyK[3]=vkey;
+					this->bindedVKeyM&=~M12_FLAG_A2N;
+					if (vkey!=0){
+						if (shift) this->bindedVKeyM|=M12_FLAG_A2S;
+						else if (ctrl) this->bindedVKeyM|=M12_FLAG_A2C;
+						else this->bindedVKeyM|=M12_FLAG_A2N;
+					}
+				}
+				ImGui::PopID();
+				
+				ImGui::TableSetColumnIndex(5);
+				ImGui::PushID(this->tableOrder.size()+4);
+				vkey=this->bindedVKeyK[4];
+				shift=(bool)(this->bindedVKeyM&M12_FLAG_SA2S);
+				ctrl=(bool)(this->bindedVKeyM&M12_FLAG_SA2C);
+				if (shift&&ctrl){
+					shift=false;
+					ctrl=false;
+				}
+				if (this->selectVKey(&vkey,&shift,&ctrl)){
+					this->bindedVKeyK[4]=vkey;
+					this->bindedVKeyM&=~M12_FLAG_SA2N;
+					if (vkey!=0){
+						if (shift) this->bindedVKeyM|=M12_FLAG_SA2S;
+						else if (ctrl) this->bindedVKeyM|=M12_FLAG_SA2C;
+						else this->bindedVKeyM|=M12_FLAG_SA2N;
+					}
+				}
+				ImGui::PopID();
+				
 				ImGui::EndTable();
+			}
+			if (removeKey!=0){
+				this->resetKey(removeKey);
 			}
 			
 		}
 		
+		unsigned char InputTranslate(GLFWwindow* window, int key, int action){
+			unsigned char vkey=0;
+			if (key!=GLFW_KEY_UNKNOWN&&(action==GLFW_PRESS||action==GLFW_RELEASE)){
+				
+				if (this->bindKey){
+					if (action==GLFW_PRESS){
+						this->bindedKey=key;
+						this->bindKey=false;
+					}
+					return 0;
+				}
+				
+				KeyboardState kbs;
+				
+				kbs.fnct=false;
+				for (int fk: fnctKeys){
+					kbs.fnct=kbs.fnct||glfwGetKey(window,fk);
+				}
+				
+				kbs.shift=false;
+				for (int sk: shiftKeys){
+					kbs.shift=kbs.shift||glfwGetKey(window,sk);
+				}
+				kbs.ctrl=false;
+				for (int ck: ctrlKeys){
+					kbs.ctrl=kbs.ctrl||glfwGetKey(window,ck);
+				}
+				
+				if (this->translationKeyTableK[key][0]==0x9D||
+					this->translationKeyTableK[key][0]==0xA3||
+					this->translationKeyTableK[key][0]==0xAF||
+					this->translationKeyTableK[key][0]==this->M12_SPECIAL_ALT_KEY){
+					kbs.key=this->currentKeyboardState.key;
+					vkey=this->translationKeyTableK[key][0];
+				}
+				else if (action==GLFW_PRESS){
+					bool altgr=false;
+					for (int ak: altgrKeys){
+						altgr=altgr||glfwGetKey(window,ak);
+					}
+					if (altgr){
+						if (kbs.shift){
+							if ((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][4];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2C);
+						}
+						else{
+							if ((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][3];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2C);
+						}
+					}
+					else{
+						if (kbs.shift==kbs.ctrl){
+							if ((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][0];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2C);
+						}
+						else if (kbs.shift){
+							if ((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][1];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2C);
+						}
+						else{
+							if ((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2_) kbs.key=0;
+							else kbs.key=this->translationKeyTableK[key][2];
+							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2S);
+							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2C);
+						}
+					}
+					vkey=kbs.key;
+				}
+				this->keyboardTransition(kbs);
+			}
+			return vkey;
+		}
+		
+		void toogleHandset(){
+			this->p_keyboard->phoneHandsetState.store(!this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed),std::memory_order_relaxed);//not thread safe (with Keyboard::Reset()) but te consequences are not a huge issue
+		}
+	
+		void PhoneHandsetWidget(){
+			bool state=this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed);
+			if(ImGui::Button(state?"Racrocher le combiné téléphonique":"Décrocher le combiné téléphonique")) this->p_keyboard->phoneHandsetState.store(!state,std::memory_order_relaxed);
+		}
+		
+		void KeyboardAzertyWindow(){
+			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
+			bool ctrl=this->getVKeyState(0x9D);
+			bool shift=this->getVKeyState(0xAF);
+			bool activated=(ctrl!=shift);
+			ctrl=ctrl&activated;
+			shift=shift&activated;
+			
+			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
+			ImGui::Begin("##keyboard_azerty",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
+			
+			activated=this->getVKeyState(0xB3);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("1",ImVec2(bs,0));
+			else ImGui::Button("&",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xB3,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xB3,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xB1);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("2",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("Beta",ImVec2(bs,0));
+			else ImGui::Button("é",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xB1,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xB1,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xA7);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("3",ImVec2(bs,0));
+			else ImGui::Button("\"",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xA7,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xA7,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xA1);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("4",ImVec2(bs,0));
+			else ImGui::Button("'",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xA1,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xA1,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x91);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("5",ImVec2(bs,0));
+			else ImGui::Button("(",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x91,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x91,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x81);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("6",ImVec2(bs,0));
+			else ImGui::Button("-",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x81,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x81,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x71);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("7",ImVec2(bs,0));
+			else ImGui::Button("è",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x71,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x71,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x61);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("8",ImVec2(bs,0));
+			else ImGui::Button("!",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x61,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x61,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x51);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("9",ImVec2(bs,0));
+			else ImGui::Button("ç",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x51,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x51,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x53);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("0",ImVec2(bs,0));
+			else ImGui::Button("à",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x53,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x53,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x37);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("°",ImVec2(bs,0));
+			else ImGui::Button(")",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x37,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x37,false);
+			
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0xBB);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("A",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xBB,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xBB,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xB7);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Z",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xB7,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xB7,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xB9);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("E",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xB9,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xB9,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xA9);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("R",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xA9,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xA9,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x97);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("T",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x97,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x97,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x87);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Y",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x87,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x87,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x77);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("U",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x77,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x77,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x67);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("Tab",ImVec2(bs,0));
+			else ImGui::Button("I",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x67,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x67,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x69);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("O",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x69,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x69,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x57);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("P",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x57,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x57,false);
+			
+			activated=this->getVKeyState(0xBF);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Q",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xBF,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xBF,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xBD);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("S",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xBD,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xBD,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xAB);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("D",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xAB,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xAB,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x99);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("F",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x99,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x99,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x8B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("G",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x8B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x8B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x89);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("BS",ImVec2(bs,0));
+			else ImGui::Button("H",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x89,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x89,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x79);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("LF",ImVec2(bs,0));
+			else ImGui::Button("J",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x79,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x79,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x6B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("K",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x6B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x6B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x59);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("L",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x59,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x59,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x3B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("M",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x3B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x3B,false);
+			
+			ImGui::EndGroup();
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x39);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("\\--",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
+			else if (ctrl) ImGui::Button("E.Pg",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
+			else ImGui::Button("<-'",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x39,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x39,false);
+			
+			activated=this->getVKeyState(0xAF);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("^##shift",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()){
+				this->setVKeyState(0xAF,!this->getVKeyState(0xAF));
+			}
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0xAD);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("W",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xAD,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xAD,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x9B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("Can",ImVec2(bs,0));
+			else ImGui::Button("X",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x9B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x9B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x8D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("C",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x8D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x8D,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x8F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("V",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x8F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x8F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x7D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("B",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x7D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x7D,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x7B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("N",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x7B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x7B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x6F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("?",ImVec2(bs,0));
+			else ImGui::Button(",",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x6F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x6F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x6D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button(".",ImVec2(bs,0));
+			else ImGui::Button(";",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x6D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x6D,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x5B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("Sup.L",ImVec2(bs,0));
+			else ImGui::Button("^",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x5B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x5B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x3D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("/",ImVec2(bs,0));
+			else ImGui::Button(":",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x3D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x3D,false);
+			
+			activated=this->getVKeyState(0x9F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Mn/Mj",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x9F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x9F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x9D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Ctrl",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()){
+				this->setVKeyState(0x9D,!this->getVKeyState(0x9D));
+			}
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x7F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("##space",ImVec2(6*bs+5*ImGui::GetStyle().ItemSpacing.x,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x7F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x7F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x5D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("Sup.C",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("Del",ImVec2(bs,0));
+			else ImGui::Button("<",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x5D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x5D,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x5F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("Ins.L",ImVec2(bs,0));
+			else ImGui::Button("v",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x5F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x5F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x3F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("Ins.C",ImVec2(bs,0));
+			else ImGui::Button(">",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x3F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x3F,false);
+			
+			ImGui::PopStyleColor(4);
+			
+			ImGui::End();
+			ImGui::PopStyleColor();
+		}
+		
+		void KeyboardTeletelWindow(){
+			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
+			int bl=ImGui::CalcTextSize(" ").x*10+2*ImGui::GetStyle().FramePadding.x;
+			bool ctrl=this->getVKeyState(0x9D);
+			bool shift=this->getVKeyState(0xAF);
+			bool activated=(ctrl!=shift);
+			ctrl=ctrl&activated;
+			shift=shift&activated;
+			
+			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
+			ImGui::Begin("##keyboard_teletel",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
+			ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0,0.5));
+			
+			activated=this->getVKeyState(0xB5);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("Brk",ImVec2(bl,0));
+			else ImGui::Button("Connex/Fin",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xB5,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xB5,false);
+			
+			ImGui::SameLine();
+			ImGui::Text("  ");
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0xA5);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Esc",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0xA5,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0xA5,false);
+			
+			activated=this->getVKeyState(0xA3);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Fnct",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()){
+				this->setVKeyState(0xA3,!this->getVKeyState(0xA3));
+			}
+			
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0x95);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("^",ImVec2(bl,0));
+			else ImGui::Button("Sommaire",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x95,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x95,false);
+			
+			activated=this->getVKeyState(0x93);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("¨",ImVec2(bl,0));
+			else ImGui::Button("Guide",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x93,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x93,false);
+			
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0x85);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("£",ImVec2(bl,0));
+			else ImGui::Button("Annulation",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x85,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x85,false);
+			
+			activated=this->getVKeyState(0x83);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("ù",ImVec2(bl,0));
+			else ImGui::Button("Correction",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x83,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x83,false);
+			
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0x75);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("\xC2\x8C",ImVec2(bl,0));
+			else ImGui::Button("Retour",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x75,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x75,false);
+			
+			activated=this->getVKeyState(0x73);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (ctrl) ImGui::Button("@",ImVec2(bl,0));
+			else ImGui::Button("Suite",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x73,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x73,false);
+			
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			
+			activated=this->getVKeyState(0x65);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("\xC2\x9C",ImVec2(bl,0));
+			else if (ctrl) ImGui::Button("{",ImVec2(bl,0));
+			else ImGui::Button("Répétition",ImVec2(bl,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x65,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x65,false);
+			
+			ImVec4 cyan=ImVec4(0.,240./255.,160./255.,1);
+			ImVec4 cyan_t=cyan;
+			cyan_t.w=0.7;
+			ImGui::PushStyleColor(ImGuiCol_Button, cyan_t);
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, cyan);
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, cyan);
+			activated=this->getVKeyState(0x63);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			else ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4,0.4,0.4,1));
+			if (ctrl) ImGui::Button("}",ImVec2(bl,0));
+			else ImGui::Button("Envoi",ImVec2(bl,0));
+			ImGui::PopStyleColor(4);
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x63,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x63,false);
+			
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::Text("  ");
+			ImGui::SameLine();
+			ImGui::PopStyleVar();
+			
+			activated=this->getVKeyState(0x55);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("o\xC2\xAC",ImVec2(bs,0));
+			else ImGui::Button("(')",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x55,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x55,false);
+			
+			ImGui::PopStyleColor(4);
+			
+			ImGui::End();
+			ImGui::PopStyleColor();
+		}
+		
+		void KeyboardPhoneWindow(){
+			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
+			bool shift=this->getVKeyState(0xAF);
+			bool ctrl=this->getVKeyState(0x9D);
+			bool activated=(ctrl!=shift);
+			shift=shift&activated;
+			ctrl=ctrl&activated;
+			
+			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
+			ImGui::Begin("##keyboard_phone",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
+			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
+			
+			activated=this->getVKeyState(0x25);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("\xC2\xB7\xC2\xB7""/""\xC2\xB7\xC2\xB7",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x25,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x25,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x35);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("<=> | <]))",ImVec2(2*bs+ImGui::GetStyle().ItemSpacing.x,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x35,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x35,false);
+			
+			activated=this->getVKeyState(0x45);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("Impr.",ImVec2(bs,0));
+			else ImGui::Button("(_)",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x45,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x45,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x15);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Bis",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x15,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x15,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x33);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("[|]>",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x33,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x33,false);
+			
+			activated=this->getVKeyState(0x23);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("<]+",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x23,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x23,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x13);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("<]-",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x13,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x13,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x31);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			ImGui::Button("Mem",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x31,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x31,false);
+			
+			activated=this->getVKeyState(0x27);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("<",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("{",ImVec2(bs,0));
+			else ImGui::Button("1",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x27,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x27,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x17);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button(">",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("|",ImVec2(bs,0));
+			else ImGui::Button("2",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x17,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x17,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x21);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("\\",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("}",ImVec2(bs,0));
+			else ImGui::Button("3",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x21,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x21,false);
+			
+			activated=this->getVKeyState(0x19);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("$",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("¯",ImVec2(bs,0));
+			else ImGui::Button("4",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x19,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x19,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x29);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("%",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("\xC2\x97",ImVec2(bs,0));
+			else ImGui::Button("5",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x29,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x29,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x11);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("§",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("_",ImVec2(bs,0));
+			else ImGui::Button("6",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x11,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x11,false);
+			
+			activated=this->getVKeyState(0x2B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("+",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("÷",ImVec2(bs,0));
+			else ImGui::Button("7",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x2B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x2B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x1B);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("=",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("<",ImVec2(bs,0));
+			else ImGui::Button("8",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x1B,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x1B,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x2D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("_",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button(">",ImVec2(bs,0));
+			else ImGui::Button("9",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x2D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x2D,false);
+			
+			activated=this->getVKeyState(0x1F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("[",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("±",ImVec2(bs,0));
+			else ImGui::Button("*",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x1F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x1F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x2F);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("^",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("°",ImVec2(bs,0));
+			else ImGui::Button("0",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x2F,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x2F,false);
+			
+			ImGui::SameLine();
+			
+			activated=this->getVKeyState(0x1D);
+			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+			if (shift) ImGui::Button("]",ImVec2(bs,0));
+			else if (ctrl) ImGui::Button("v",ImVec2(bs,0));
+			else ImGui::Button("#",ImVec2(bs,0));
+			if (activated) ImGui::PopStyleColor();
+			if(ImGui::IsItemActivated()) this->setVKeyState(0x1D,true);
+			if(ImGui::IsItemDeactivated()) this->setVKeyState(0x1D,false);
+			
+			ImGui::PopStyleColor(4);
+			
+			ImGui::End();
+			ImGui::PopStyleColor();
+			
+		}
+		
+		void setKeyboard(Keyboard* kb){
+			this->p_keyboard=kb;
+		}
+	private:
+		
+		unsigned short translationKeyTableM[GLFW_KEY_LAST+1]={0};
+		unsigned char translationKeyTableK[GLFW_KEY_LAST+1][5]={0};
+		std::vector<int> shiftKeys,ctrlKeys,fnctKeys,altgrKeys;
+		std::vector<int> tableOrder;
+		char keyName[11]={0};
+		
+		int bindedKey=GLFW_KEY_UNKNOWN;
+		unsigned char bindedVKeyK[5]={0};
+		unsigned short bindedVKeyM=0;
+		bool bindKey=false;
+		
+		std::atomic_bool VKeyState[88]={false};
+		Keyboard* p_keyboard=NULL;
+		
+		struct KeyboardState{
+			bool fnct;
+			bool ctrl;
+			bool shift;
+			unsigned char key=0;//simulate keyboard 1KRO + fnct/ctrl/shift / not the same as the real hardware but needed for compatibility
+		};
+		KeyboardState currentKeyboardState;
+		
 		const char* getM12KeyName(unsigned char key,bool shift=false,bool ctrl=false){//follow command numbers for simplification
-			static const char* const KN_[]={"Pavé 6","Volume -","Bis","Pavé 2","Pavé 4","Pavé 8","Pavé #","Pavé *","Pavé 3","Volume +","\xC2\xB7\xC2\xB7\xC2\xB7""/""\xC2\xB7\xC2\xB7\xC2\xB7","Pavé 1","Pavé 5","Pavé 7","Pavé 9","Pavé 0","Mem","Appel Répertoire","Haut Parleur",")","Entrée","M",":","Droite","","","Appel Annuaire","","","","","","ç","à","On/Off","P","L","Haut","Gauche","Bas","!","Envoi","Répétition","I","O","K",";",",","è","Suite","Retour","U","J","N","B","Espace","-","Correction","Annulation","Y","H","G","C","V","(","Guide","Sommaire","T","F","X","Ctrl","Min/Maj","'","Fnct","Esc","\"","R","D","W","Shift","é","&","Connex/Fin","Z","E","A","S","Q","Menu émulateur","Impression d'écran","Plein écran","Combiné téléphonique","AltGr"};
-			static const char* const KNS[]={"§",">","$","=","]","[","<","%","+","_","Flèche Haut","°","Origine","/","Insertion Caractère","Immpression Ecran","9","0","Verrouillage","Suppression Ligne","Suppression Caractère","Insertion Ligne","8","œ",".","?","7","6","5","4","3","2","1"};
+			static const char* const KN_[]={"Pavé 6","Volume -","Bis","Pavé 2","Pavé 4","Pavé 8","Pavé #","Pavé *","Pavé 3","Volume +","\xC2\xB7\xC2\xB7\xC2\xB7""/""\xC2\xB7\xC2\xB7\xC2\xB7","Pavé 1","Pavé 5","Pavé 7","Pavé 9","Pavé 0","Mem","Appel Répertoire","Haut Parleur",")","Entrée","M",":","Droite","ID 0x41","ID 0x43","Appel Annuaire","ID 0x47","ID 0x49","ID 0x4B","ID 0x4D","ID 0x4F","ç","à","On/Off","P","L","Haut","Gauche","Bas","!","Envoi","Répétition","I","O","K",";",",","è","Suite","Retour","U","J","N","B","Espace","-","Correction","Annulation","Y","H","G","C","V","(","Guide","Sommaire","T","F","X","Ctrl","Min/Maj","'","Fnct","Esc","\"","R","D","W","Shift","é","&","Connex/Fin","Z","E","A","S","Q","Menu émulateur","Impression d'écran","Plein écran","Combiné téléphonique","AltGr"};
+			static const char* const KNS[]={"§",">","$","=","]","[","\\","<","%","+","_","Flèche Haut","°","Origine","/","Insertion Caractère","Immpression Ecran","9","0","Verrouillage","Suppression Ligne","Suppression Caractère","Insertion Ligne","8","œ",".","?","7","6","5","4","3","2","1"};
 			static const char* const KNC[]={"_","|","¯","Flèche Gauche","Flèche Bas","±","}","{","\xC2\x97","÷","Flèche Droite","°","Effacement Page","Del","}","{","Tab","@","Œ","LF","ù","£","BS","¨","^","Can","Beta","Break"};
 			static const char* no_name="";
 			if (shift&&ctrl){
@@ -329,7 +1439,7 @@ class KeyboardInput{
 					case 0xB1:return KNC[26];
 					case 0xB5:return KNC[27];
 				}
-				if (key!=0x7F&&key!=0x9D&&key!=0xA3&&key!=0xAF&&key<=0xBF){//not space bar or added buttons
+				if (key!=0x7F&&key!=0x9D&&key!=0xA3&&key!=0xAF&&key<=0xBF&&key>=0x11){//not space bar or added buttons
 					return no_name;
 				}
 			}
@@ -341,33 +1451,34 @@ class KeyboardInput{
 					case 0x1B:return KNS[3];
 					case 0x1D:return KNS[4];
 					case 0x1F:return KNS[5];
-					case 0x27:return KNS[6];
-					case 0x29:return KNS[7];
-					case 0x2B:return KNS[8];
-					case 0x2D:return KNS[9];
-					case 0x2F:return KNS[10];
-					case 0x37:return KNS[11];
-					case 0x39:return KNS[12];
-					case 0x3D:return KNS[13];
-					case 0x3F:return KNS[14];
-					case 0x45:return KNS[15];
-					case 0x51:return KNS[16];
-					case 0x53:return KNS[17];
-					case 0x55:return KNS[18];
-					case 0x5B:return KNS[19];
-					case 0x5D:return KNS[20];
-					case 0x5F:return KNS[21];
-					case 0x61:return KNS[22];
-					case 0x65:return KNS[23];
-					case 0x6D:return KNS[24];
-					case 0x6F:return KNS[25];
-					case 0x71:return KNS[26];
-					case 0x81:return KNS[27];
-					case 0x91:return KNS[28];
-					case 0xA1:return KNS[29];
-					case 0xA7:return KNS[30];
-					case 0xB1:return KNS[31];
-					case 0xB3:return KNS[32];
+					case 0x21:return KNS[6];
+					case 0x27:return KNS[7];
+					case 0x29:return KNS[8];
+					case 0x2B:return KNS[9];
+					case 0x2D:return KNS[10];
+					case 0x2F:return KNS[11];
+					case 0x37:return KNS[12];
+					case 0x39:return KNS[13];
+					case 0x3D:return KNS[14];
+					case 0x3F:return KNS[15];
+					case 0x45:return KNS[16];
+					case 0x51:return KNS[17];
+					case 0x53:return KNS[18];
+					case 0x55:return KNS[19];
+					case 0x5B:return KNS[20];
+					case 0x5D:return KNS[21];
+					case 0x5F:return KNS[22];
+					case 0x61:return KNS[23];
+					case 0x65:return KNS[24];
+					case 0x6D:return KNS[25];
+					case 0x6F:return KNS[26];
+					case 0x71:return KNS[27];
+					case 0x81:return KNS[28];
+					case 0x91:return KNS[29];
+					case 0xA1:return KNS[30];
+					case 0xA7:return KNS[31];
+					case 0xB1:return KNS[32];
+					case 0xB3:return KNS[33];
 				}
 			}
 			
@@ -464,985 +1575,159 @@ class KeyboardInput{
 			
 		}
 		
-		unsigned char InputTranslate(GLFWwindow* window, int key, int action){
-			unsigned char vkey=0;
-			if (key!=GLFW_KEY_UNKNOWN&&(action==GLFW_PRESS||action==GLFW_RELEASE)){
-				KeyboardState kbs;
-				
-				kbs.fnct=false;
-				for (int fk: fnctKeys){
-					kbs.fnct=kbs.fnct||glfwGetKey(window,fk);
-				}
-				
-				kbs.shift=false;
-				for (int sk: shiftKeys){
-					kbs.shift=kbs.shift||glfwGetKey(window,sk);
-				}
-				kbs.ctrl=false;
-				for (int ck: ctrlKeys){
-					kbs.ctrl=kbs.ctrl||glfwGetKey(window,ck);
-				}
-				
-				if (this->translationKeyTableK[key][0]==0x9D||
-					this->translationKeyTableK[key][0]==0xA3||
-					this->translationKeyTableK[key][0]==0xAF||
-					this->translationKeyTableK[key][0]==this->M12_SPECIAL_ALT_KEY){
-					kbs.key=this->currentKeyboardState.key;
-					vkey=this->translationKeyTableK[key][0];
-				}
-				else if (action==GLFW_PRESS){
-					bool altgr=false;
-					for (int ak: altgrKeys){
-						altgr=altgr||glfwGetKey(window,ak);
-					}
-					if (altgr){
-						if (kbs.shift){
-							if ((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2_) kbs.key=0;
-							else kbs.key=this->translationKeyTableK[key][4];
-							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2S);
-							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_SA2N)==M12_FLAG_SA2C);
+		bool selectVKey(unsigned char* vkey, bool* shift, bool* ctrl){
+			bool update=false;
+			if (*vkey==0){
+				if (ImGui::Selectable("Ajouter une action")) ImGui::OpenPopup("vkey_select_popup");
+			}
+			else if (ImGui::Selectable(this->getM12KeyName(*vkey,*shift,*ctrl))) ImGui::OpenPopup("vkey_select_popup");
+			if (ImGui::BeginPopup("vkey_select_popup")){
+				ImGui::Text("Modificateur:");
+				static int e = 0;
+				ImGui::RadioButton("- ", &e, 0);
+				ImGui::SameLine();
+				ImGui::RadioButton("Shift ", &e, 1);
+				ImGui::SameLine();
+				ImGui::RadioButton("Ctrl ", &e, 2);
+				ImGui::SameLine();
+				ImGui::RadioButton("Autre ", &e, 3);
+				ImGui::Separator();
+				if (ImGui::BeginTable("Actions",8,ImGuiTableFlags_Borders|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
+					int p=0;
+					if (e==3){
+						*shift=false;
+						*ctrl=false;
+						ImGui::TableNextRow();
+						ImGui::TableSetColumnIndex(0);
+						p++;
+						p&=7;
+						if (ImGui::Selectable("Pas d'action")){
+							*vkey=0;
+							update=true;
 						}
-						else{
-							if ((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2_) kbs.key=0;
-							else kbs.key=this->translationKeyTableK[key][3];
-							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2S);
-							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_A2N)==M12_FLAG_A2C);
+						for (int i=0xC1;i<256;i+=2){
+							const char* vkn=this->getM12KeyName(i,false,false);
+							if (vkn!=NULL){
+								if (p==0) ImGui::TableNextRow();
+								ImGui::TableSetColumnIndex(p);
+								p++;
+								p&=7;
+								ImGui::PushID(i);
+								if (ImGui::Selectable(vkn)){
+									*vkey=i;
+									update=true;
+								}
+								ImGui::PopID();
+							}
 						}
+						
 					}
 					else{
-						if (kbs.shift==kbs.ctrl){
-							if ((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2_) kbs.key=0;
-							else kbs.key=this->translationKeyTableK[key][0];
-							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2S);
-							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_N2N)==M12_FLAG_N2C);
+						if (e==1){
+							*shift=true;
+							*ctrl=false;
 						}
-						else if (kbs.shift){
-							if ((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2_) kbs.key=0;
-							else kbs.key=this->translationKeyTableK[key][1];
-							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2S);
-							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_S2N)==M12_FLAG_S2C);
+						else if (e==2){
+							*shift=false;
+							*ctrl=true;
 						}
 						else{
-							if ((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2_) kbs.key=0;
-							else kbs.key=this->translationKeyTableK[key][2];
-							kbs.shift=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2S);
-							kbs.ctrl=((this->translationKeyTableM[key]&M12_FLAG_C2N)==M12_FLAG_C2C);
+							*shift=false;
+							*ctrl=false;
+						}
+						for (int i=0x11;i<=0xBF;i+=2){
+							const char* vkn=this->getM12KeyName(i,*shift,*ctrl);
+							if (vkn!=NULL){
+								if (p==0) ImGui::TableNextRow();
+								ImGui::TableSetColumnIndex(p);
+								p++;
+								p&=7;
+								ImGui::PushID(i);
+								if (ImGui::Selectable(vkn)){
+									*vkey=i;
+									update=true;
+								}
+								ImGui::PopID();
+							}
 						}
 					}
-					vkey=kbs.key;
+					ImGui::EndTable();
 				}
-				this->keyboardTransition(kbs);
+				ImGui::EndPopup();
 			}
-			return vkey;
+			return update;
 		}
 		
-		void toogleHandset(){
-			this->p_keyboard->phoneHandsetState.store(!this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed),std::memory_order_relaxed);//not thread safe (with Keyboard::Reset()) but te consequences are not a huge issue
-		}
-	
-		void PhoneHandsetWidget(){
-			bool state=this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed);
-			if(ImGui::Button(state?"Racrocher le combiné téléphonique":"Décrocher le combiné téléphonique")) this->p_keyboard->phoneHandsetState.store(!state,std::memory_order_relaxed);
+		void eraseTable(){
+			memset(this->translationKeyTableM,M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_,sizeof(this->translationKeyTableM));
+			memset(this->translationKeyTableK,0,sizeof(this->translationKeyTableK));
+			this->shiftKeys.clear();
+			this->ctrlKeys.clear();
+			this->fnctKeys.clear();
+			this->altgrKeys.clear();
+			this->tableOrder.clear();
 		}
 		
-		void KeyboardAzertyWindow(){
-			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
-			bool ctrl=this->getKey(0x9D);
-			bool shift=this->getKey(0xAF);
-			bool activated=(ctrl!=shift);
-			ctrl=ctrl&activated;
-			shift=shift&activated;
-			
-			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
-			ImGui::Begin("##keyboard_azerty",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
-			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
-			
-			activated=this->getKey(0xB3);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("1",ImVec2(bs,0));
-			else ImGui::Button("&",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xB3,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xB3,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xB1);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("2",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("Beta",ImVec2(bs,0));
-			else ImGui::Button("é",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xB1,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xB1,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xA7);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("3",ImVec2(bs,0));
-			else ImGui::Button("\"",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xA7,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xA7,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xA1);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("4",ImVec2(bs,0));
-			else ImGui::Button("'",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xA1,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xA1,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x91);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("5",ImVec2(bs,0));
-			else ImGui::Button("(",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x91,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x91,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x81);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("6",ImVec2(bs,0));
-			else ImGui::Button("-",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x81,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x81,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x71);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("7",ImVec2(bs,0));
-			else ImGui::Button("è",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x71,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x71,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x61);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("8",ImVec2(bs,0));
-			else ImGui::Button("!",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x61,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x61,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x51);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("9",ImVec2(bs,0));
-			else ImGui::Button("ç",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x51,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x51,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x53);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("0",ImVec2(bs,0));
-			else ImGui::Button("à",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x53,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x53,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x37);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("°",ImVec2(bs,0));
-			else ImGui::Button(")",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x37,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x37,false);
-			
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0xBB);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("A",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xBB,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xBB,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xB7);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Z",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xB7,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xB7,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xB9);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("E",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xB9,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xB9,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xA9);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("R",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xA9,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xA9,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x97);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("T",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x97,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x97,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x87);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Y",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x87,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x87,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x77);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("U",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x77,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x77,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x67);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("Tab",ImVec2(bs,0));
-			else ImGui::Button("I",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x67,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x67,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x69);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("O",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x69,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x69,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x57);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("P",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x57,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x57,false);
-			
-			activated=this->getKey(0xBF);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Q",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xBF,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xBF,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xBD);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("S",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xBD,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xBD,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xAB);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("D",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xAB,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xAB,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x99);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("F",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x99,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x99,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x8B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("G",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x8B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x8B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x89);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("BS",ImVec2(bs,0));
-			else ImGui::Button("H",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x89,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x89,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x79);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("LF",ImVec2(bs,0));
-			else ImGui::Button("J",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x79,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x79,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x6B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("K",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x6B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x6B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x59);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("L",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x59,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x59,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x3B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("M",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x3B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x3B,false);
-			
-			ImGui::EndGroup();
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x39);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("\\--",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
-			else if (ctrl) ImGui::Button("E.Pg",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
-			else ImGui::Button("<-'",ImVec2(bs,2*(ImGui::CalcTextSize(" ").y+2*ImGui::GetStyle().FramePadding.y)+ImGui::GetStyle().ItemSpacing.y));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x39,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x39,false);
-			
-			activated=this->getKey(0xAF);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("^##shift",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()){
-				this->setKey(0xAF,!this->getKey(0xAF));
+		void setKey(int key, unsigned short flags, unsigned char N, unsigned char S, unsigned char C, unsigned char A, unsigned char SA){
+			if (key>GLFW_KEY_LAST||key<0) return;
+			this->resetKey(key);
+			this->tableOrder.push_back(key);
+			if (N==0x9D||N==0xA3||N==0xAF||N==this->M12_SPECIAL_ALT_KEY){//virtual modifier key or AltGr
+				if (N==0x9D) this->ctrlKeys.push_back(key);
+				else if (N==0xA3) this->fnctKeys.push_back(key);
+				else if (N==0xAF) this->shiftKeys.push_back(key);
+				else this->altgrKeys.push_back(key);
+				this->translationKeyTableM[key]=M12_FLAG_N2N|M12_FLAG_S2S|M12_FLAG_C2C|M12_FLAG_A2N|M12_FLAG_SA2N;
+				this->translationKeyTableK[key][0]=this->translationKeyTableK[key][1]=this->translationKeyTableK[key][2]=this->translationKeyTableK[key][3]=this->translationKeyTableK[key][4]=N;
 			}
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0xAD);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("W",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xAD,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xAD,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x9B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("Can",ImVec2(bs,0));
-			else ImGui::Button("X",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x9B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x9B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x8D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("C",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x8D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x8D,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x8F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("V",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x8F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x8F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x7D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("B",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x7D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x7D,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x7B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("N",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x7B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x7B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x6F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("?",ImVec2(bs,0));
-			else ImGui::Button(",",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x6F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x6F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x6D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button(".",ImVec2(bs,0));
-			else ImGui::Button(";",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x6D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x6D,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x5B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("Sup.L",ImVec2(bs,0));
-			else ImGui::Button("^",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x5B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x5B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x3D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("/",ImVec2(bs,0));
-			else ImGui::Button(":",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x3D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x3D,false);
-			
-			activated=this->getKey(0x9F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Mn/Mj",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x9F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x9F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x9D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Ctrl",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()){
-				this->setKey(0x9D,!this->getKey(0x9D));
+			else{
+				this->translationKeyTableM[key]=flags;
+				this->translationKeyTableK[key][0]=N;
+				this->translationKeyTableK[key][1]=S;
+				this->translationKeyTableK[key][2]=C;
+				this->translationKeyTableK[key][3]=A;
+				this->translationKeyTableK[key][4]=SA;
 			}
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x7F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("##space",ImVec2(6*bs+5*ImGui::GetStyle().ItemSpacing.x,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x7F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x7F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x5D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("Sup.C",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("Del",ImVec2(bs,0));
-			else ImGui::Button("<",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x5D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x5D,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x5F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("Ins.L",ImVec2(bs,0));
-			else ImGui::Button("v",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x5F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x5F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x3F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("Ins.C",ImVec2(bs,0));
-			else ImGui::Button(">",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x3F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x3F,false);
-			
-			ImGui::PopStyleColor(4);
-			
-			ImGui::End();
-			ImGui::PopStyleColor();
 		}
 		
-		void KeyboardTeletelWindow(){
-			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
-			int bl=ImGui::CalcTextSize(" ").x*10+2*ImGui::GetStyle().FramePadding.x;
-			bool ctrl=this->getKey(0x9D);
-			bool shift=this->getKey(0xAF);
-			bool activated=(ctrl!=shift);
-			ctrl=ctrl&activated;
-			shift=shift&activated;
-			
-			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
-			ImGui::Begin("##keyboard_teletel",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
-			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
-			ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0,0.5));
-			
-			activated=this->getKey(0xB5);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("Brk",ImVec2(bl,0));
-			else ImGui::Button("Connex/Fin",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xB5,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xB5,false);
-			
-			ImGui::SameLine();
-			ImGui::Text("  ");
-			ImGui::SameLine();
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0xA5);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Esc",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0xA5,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0xA5,false);
-			
-			activated=this->getKey(0xA3);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Fnct",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()){
-				this->setKey(0xA3,!this->getKey(0xA3));
-			}
-			
-			ImGui::EndGroup();
-			ImGui::SameLine();
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0x95);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("^",ImVec2(bl,0));
-			else ImGui::Button("Sommaire",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x95,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x95,false);
-			
-			activated=this->getKey(0x93);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("¨",ImVec2(bl,0));
-			else ImGui::Button("Guide",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x93,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x93,false);
-			
-			ImGui::EndGroup();
-			ImGui::SameLine();
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0x85);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("£",ImVec2(bl,0));
-			else ImGui::Button("Annulation",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x85,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x85,false);
-			
-			activated=this->getKey(0x83);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("ù",ImVec2(bl,0));
-			else ImGui::Button("Correction",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x83,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x83,false);
-			
-			ImGui::EndGroup();
-			ImGui::SameLine();
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0x75);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("\xC2\x8C",ImVec2(bl,0));
-			else ImGui::Button("Retour",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x75,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x75,false);
-			
-			activated=this->getKey(0x73);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (ctrl) ImGui::Button("@",ImVec2(bl,0));
-			else ImGui::Button("Suite",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x73,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x73,false);
-			
-			ImGui::EndGroup();
-			ImGui::SameLine();
-			ImGui::BeginGroup();
-			
-			activated=this->getKey(0x65);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("\xC2\x9C",ImVec2(bl,0));
-			else if (ctrl) ImGui::Button("{",ImVec2(bl,0));
-			else ImGui::Button("Répétition",ImVec2(bl,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x65,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x65,false);
-			
-			ImVec4 cyan=ImVec4(0.,240./255.,160./255.,1);
-			ImVec4 cyan_t=cyan;
-			cyan_t.w=0.7;
-			ImGui::PushStyleColor(ImGuiCol_Button, cyan_t);
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, cyan);
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, cyan);
-			activated=this->getKey(0x63);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			else ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4,0.4,0.4,1));
-			if (ctrl) ImGui::Button("}",ImVec2(bl,0));
-			else ImGui::Button("Envoi",ImVec2(bl,0));
-			ImGui::PopStyleColor(4);
-			if(ImGui::IsItemActivated()) this->setKey(0x63,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x63,false);
-			
-			ImGui::EndGroup();
-			ImGui::SameLine();
-			ImGui::Text("  ");
-			ImGui::SameLine();
-			ImGui::PopStyleVar();
-			
-			activated=this->getKey(0x55);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("o\xC2\xAC",ImVec2(bs,0));
-			else ImGui::Button("(')",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x55,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x55,false);
-			
-			ImGui::PopStyleColor(4);
-			
-			ImGui::End();
-			ImGui::PopStyleColor();
+		void resetKey(int key){
+			this->tableOrder.erase(std::remove(this->tableOrder.begin(),this->tableOrder.end(),key),this->tableOrder.end());
+			if (this->translationKeyTableK[key][0]==0x9D) this->ctrlKeys.erase(std::remove(this->ctrlKeys.begin(),this->ctrlKeys.end(),key),this->ctrlKeys.end());
+			else if (this->translationKeyTableK[key][0]==0xA3) this->fnctKeys.erase(std::remove(this->fnctKeys.begin(),this->fnctKeys.end(),key),this->fnctKeys.end());
+			else if (this->translationKeyTableK[key][0]==0xAF) this->shiftKeys.erase(std::remove(this->shiftKeys.begin(),this->shiftKeys.end(),key),this->shiftKeys.end());
+			else if (this->translationKeyTableK[key][0]==this->M12_SPECIAL_ALT_KEY) this->altgrKeys.erase(std::remove(this->altgrKeys.begin(),this->altgrKeys.end(),key),this->altgrKeys.end());
+			this->translationKeyTableM[key]=M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_;
+			this->translationKeyTableK[key][0]=this->translationKeyTableK[key][1]=this->translationKeyTableK[key][2]=this->translationKeyTableK[key][3]=this->translationKeyTableK[key][4]=0;
 		}
 		
-		void KeyboardPhoneWindow(){
-			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
-			bool shift=this->getKey(0xAF);
-			bool ctrl=this->getKey(0x9D);
-			bool activated=(ctrl!=shift);
-			shift=shift&activated;
-			ctrl=ctrl&activated;
-			
-			ImGui::PushStyleColor(ImGuiCol_WindowBg,ImVec4(0.5,0.5,0.5,0.2));
-			ImGui::Begin("##keyboard_phone",NULL,ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_AlwaysAutoResize);
-			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.6,0.6,0.6,1));
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0.7));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.1,0.1,0.1,1));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.2,0.2,0.2,1));
-			
-			activated=this->getKey(0x25);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("\xC2\xB7\xC2\xB7""/""\xC2\xB7\xC2\xB7",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x25,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x25,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x35);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("<=> | <]))",ImVec2(2*bs+ImGui::GetStyle().ItemSpacing.x,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x35,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x35,false);
-			
-			activated=this->getKey(0x45);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("Impr.",ImVec2(bs,0));
-			else ImGui::Button("(_)",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x45,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x45,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x15);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Bis",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x15,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x15,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x33);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("[|]>",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x33,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x33,false);
-			
-			activated=this->getKey(0x23);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("<]+",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x23,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x23,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x13);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("<]-",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x13,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x13,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x31);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			ImGui::Button("Mem",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x31,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x31,false);
-			
-			activated=this->getKey(0x27);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("<",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("{",ImVec2(bs,0));
-			else ImGui::Button("1",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x27,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x27,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x17);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button(">",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("|",ImVec2(bs,0));
-			else ImGui::Button("2",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x17,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x17,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x21);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("\\",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("}",ImVec2(bs,0));
-			else ImGui::Button("3",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x21,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x21,false);
-			
-			activated=this->getKey(0x19);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("$",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("¯",ImVec2(bs,0));
-			else ImGui::Button("4",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x19,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x19,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x29);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("%",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("\xC2\x97",ImVec2(bs,0));
-			else ImGui::Button("5",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x29,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x29,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x11);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("§",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("_",ImVec2(bs,0));
-			else ImGui::Button("6",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x11,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x11,false);
-			
-			activated=this->getKey(0x2B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("+",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("÷",ImVec2(bs,0));
-			else ImGui::Button("7",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x2B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x2B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x1B);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("=",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("<",ImVec2(bs,0));
-			else ImGui::Button("8",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x1B,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x1B,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x2D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("_",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button(">",ImVec2(bs,0));
-			else ImGui::Button("9",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x2D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x2D,false);
-			
-			activated=this->getKey(0x1F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("[",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("±",ImVec2(bs,0));
-			else ImGui::Button("*",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x1F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x1F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x2F);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("^",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("°",ImVec2(bs,0));
-			else ImGui::Button("0",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x2F,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x2F,false);
-			
-			ImGui::SameLine();
-			
-			activated=this->getKey(0x1D);
-			if (activated) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
-			if (shift) ImGui::Button("]",ImVec2(bs,0));
-			else if (ctrl) ImGui::Button("v",ImVec2(bs,0));
-			else ImGui::Button("#",ImVec2(bs,0));
-			if (activated) ImGui::PopStyleColor();
-			if(ImGui::IsItemActivated()) this->setKey(0x1D,true);
-			if(ImGui::IsItemDeactivated()) this->setKey(0x1D,false);
-			
-			ImGui::PopStyleColor(4);
-			
-			ImGui::End();
-			ImGui::PopStyleColor();
-			
-		}
-		
-		void setKeyboard(Keyboard* kb){
-			this->p_keyboard=kb;
-		}
-	private:
-		
-		unsigned short translationKeyTableM[GLFW_KEY_LAST+1]={0};
-		unsigned char translationKeyTableK[GLFW_KEY_LAST+1][5]={0};
-		std::vector<int> shiftKeys,ctrlKeys,fnctKeys,altgrKeys;
-		std::vector<int> tableOrder;
-		char keyName[11]={0};
-		
-		std::atomic_bool keyState[88]={false};
-		Keyboard* p_keyboard=NULL;
-		
-		struct KeyboardState{
-			bool fnct;
-			bool ctrl;
-			bool shift;
-			unsigned char key=0;//simulate keyboard 1KRO + fnct/ctrl/shift / not the same as the real hardware but needed for compatibility
-		};
-		KeyboardState currentKeyboardState;
-		
-		void setKey(unsigned char code,bool state){
-			if (state!=this->keyState[(code-0x10)>>1].load(std::memory_order_relaxed)){
+		void setVKeyState(unsigned char code,bool state){
+			unsigned char i=(code-0x10)>>1;
+			if (i>=sizeof(this->VKeyState)/sizeof(this->VKeyState[0])||!(bool)(code&1)) return;
+			if (state!=this->VKeyState[i].load(std::memory_order_relaxed)){
 				if (this->p_keyboard!=NULL){
 					this->p_keyboard->queueKey(code,state);
 				}
 			}
-			this->keyState[(code-0x10)>>1].store(state,std::memory_order_relaxed);
+			this->VKeyState[i].store(state,std::memory_order_relaxed);
 		}
-		bool getKey(unsigned char code){
-			return this->keyState[(code-0x10)>>1].load(std::memory_order_relaxed);
+		bool getVKeyState(unsigned char code){
+			return this->VKeyState[(code-0x10)>>1].load(std::memory_order_relaxed);
 		}
 		void keyboardTransition(KeyboardState to){
 			if (this->currentKeyboardState.key!=to.key&&this->currentKeyboardState.key>=0x11&&this->currentKeyboardState.key<=0xBF&&(bool)(this->currentKeyboardState.key&1)){
-				this->setKey(this->currentKeyboardState.key,false);
+				this->setVKeyState(this->currentKeyboardState.key,false);
 			}
 			if (this->currentKeyboardState.fnct!=to.fnct){
-				this->setKey(0xA3,to.fnct);
+				this->setVKeyState(0xA3,to.fnct);
 			}
 			if (this->currentKeyboardState.ctrl!=to.ctrl){
-				this->setKey(0x9D,to.ctrl);
+				this->setVKeyState(0x9D,to.ctrl);
 			}
 			if (this->currentKeyboardState.shift!=to.shift){
-				this->setKey(0xAF,to.shift);
+				this->setVKeyState(0xAF,to.shift);
 			}
 			if (this->currentKeyboardState.key!=to.key&&to.key>=0x11&&to.key<=0xBF&&(bool)(to.key&1)){
-				this->setKey(to.key,true);
+				this->setVKeyState(to.key,true);
 			}
 			this->currentKeyboardState=to;
 		}
