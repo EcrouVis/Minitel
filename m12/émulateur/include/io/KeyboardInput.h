@@ -3,6 +3,7 @@
 #include <atomic>
 #include "circuit/Keyboard.h"
 #include <algorithm>
+#include "cJSON/cJSON.h"
 
 //translation table: physical key -> M12 key
 constexpr unsigned short M12_FLAG_N2_=0x0000;//no key defined
@@ -201,6 +202,66 @@ class KeyboardInput{
 			this->setKey(GLFW_KEY_KP_ADD,M12_FLAG_FORCE_SHIFT,0x2B,0x2B,0,0,0);//numpad 7 (shift)
 			this->setKey(AZERTY_KEY_PLUS,M12_FLAG_N2S|M12_FLAG_S2S|M12_FLAG_C2_|M12_FLAG_A2C,0x1B,0x2B,0,0x21,0);//numpad 8 (shift) / numpad 7 (shift) / numpad 3 (ctrl)
 			this->setKey(AZERTY_KEY_GREATER_THAN,M12_FLAG_FORCE_SHIFT,0x27,0x17,0,0,0);//numpad 1 (shift) / numpad 2 (shift)
+		}
+		
+		void TranslationTableFromJSON(cJSON* json){
+			if (cJSON_IsArray(json)){
+				this->eraseTable();
+				cJSON* rule;
+				cJSON_ArrayForEach(rule,json){
+					cJSON* key=cJSON_GetObjectItemCaseSensitive(rule,"Key");
+					if (cJSON_IsNumber(key)&&key->valueint>=0&&key->valueint<=GLFW_KEY_LAST){
+						cJSON* mod=cJSON_GetObjectItemCaseSensitive(rule,"Mod");
+						if (cJSON_IsNumber(mod)){
+							cJSON* vkey=cJSON_GetObjectItemCaseSensitive(rule,"VKey");
+							if (cJSON_IsArray(vkey)&&cJSON_GetArraySize(vkey)==5){
+								cJSON* N=vkey->child;
+								cJSON* S=N->next;
+								cJSON* C=S->next;
+								cJSON* A=C->next;
+								cJSON* SA=A->next;
+								if (cJSON_IsNumber(N)&&cJSON_IsNumber(S)&&cJSON_IsNumber(C)&&cJSON_IsNumber(A)&&cJSON_IsNumber(SA)&&
+									N->valueint>=0&&N->valueint<256&&
+									S->valueint>=0&&S->valueint<256&&
+									C->valueint>=0&&C->valueint<256&&
+									A->valueint>=0&&A->valueint<256&&
+									SA->valueint>=0&&SA->valueint<256){
+									this->setKey(key->valueint,(unsigned short)mod->valueint,(unsigned char)N->valueint,(unsigned char)S->valueint,(unsigned char)C->valueint,(unsigned char)A->valueint,(unsigned char)SA->valueint);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		
+		cJSON* TranslationTableToJSON(){
+			cJSON* json=cJSON_CreateArray();
+			for (int k: this->tableOrder){
+				cJSON* rule=cJSON_CreateObject();
+				cJSON* key=cJSON_CreateNumber(k);
+				cJSON* mod=cJSON_CreateNumber(this->translationKeyTableM[k]);
+				cJSON* vkey=cJSON_CreateArray();
+				
+				cJSON* N=cJSON_CreateNumber(this->translationKeyTableK[k][0]);
+				cJSON* S=cJSON_CreateNumber(this->translationKeyTableK[k][1]);
+				cJSON* C=cJSON_CreateNumber(this->translationKeyTableK[k][2]);
+				cJSON* A=cJSON_CreateNumber(this->translationKeyTableK[k][3]);
+				cJSON* SA=cJSON_CreateNumber(this->translationKeyTableK[k][4]);
+				
+				cJSON_AddItemToArray(vkey,N);
+				cJSON_AddItemToArray(vkey,S);
+				cJSON_AddItemToArray(vkey,C);
+				cJSON_AddItemToArray(vkey,A);
+				cJSON_AddItemToArray(vkey,SA);
+				
+				cJSON_AddItemToObject(rule,"Key",key);
+				cJSON_AddItemToObject(rule,"Mod",mod);
+				cJSON_AddItemToObject(rule,"VKey",vkey);
+				
+				cJSON_AddItemToArray(json,rule);
+			}
+			return json;
 		}
 		
 		void InputTranslationWidget(){

@@ -96,7 +96,7 @@ class M12Window{
 				this->setCharset(f);
 			});
 			
-			//theme selction callback\n
+			//theme selection callback
 			this->THMS.setCallback([this](char* f){
 				if (strcmp(f,this->THMS.Builtin[0])==0) ImGui::StyleColorsDark();
 				else if (strcmp(f,this->THMS.Builtin[1])==0) ImGui::StyleColorsLight();
@@ -124,6 +124,34 @@ class M12Window{
 				fclose(fh);
 				free((void*)data);
 				this->THMS.Select(f);
+			});
+			
+			//keyboard translation table callback
+			this->TTS.setCallback([this](char* f){
+				if (strcmp(f,this->THMS.Builtin[0])==0) this->keyboardInput.setTranslationTableAZERTY();
+				else{
+					FILE *fh=fopen(f,"r");
+					fseek(fh,0,SEEK_END);
+					size_t fsize=ftell(fh);
+					fseek(fh,0,SEEK_SET);
+					char* data=(char*)malloc(fsize);
+					fread(data,1,fsize,fh);
+					fclose(fh);
+					cJSON* json=cJSON_ParseWithLength(data,fsize);
+					free(data);
+					this->keyboardInput.TranslationTableFromJSON(json);
+					cJSON_Delete(json);
+				}
+			});
+			this->TTNI.setCallback([this](const char* f){
+				cJSON* json=this->keyboardInput.TranslationTableToJSON();
+				char* data=cJSON_Print(json);
+				cJSON_Delete(json);
+				FILE *fh=fopen(f,"w");
+				fwrite(data,sizeof(char),strlen(data),fh);
+				fclose(fh);
+				free((void*)data);
+				this->TTS.Select(f);
 			});
 			
 			//load parameters
@@ -172,6 +200,10 @@ class M12Window{
 					
 					//Keyboard
 					cJSON* subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Keyboard");
+					
+					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"translation table");
+					if (cJSON_IsString(c_param)) this->TTS.Select(c_param->valuestring);
+					else this->TTS.Select("0");
 					
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"auto hide indicator");
 					if (cJSON_IsBool(c_param)) this->PARAMETERS.io.keyboard.auto_hide_indicator=cJSON_IsTrue(c_param);
@@ -366,10 +398,6 @@ class M12Window{
 			//audio
 			
 			this->AIO=new AudioIO(&(this->PARAMETERS),&(this->Notification));
-			
-			//input
-			
-			this->keyboardInput.setTranslationTableAZERTY();
 		}
 		~M12Window(){
 			
@@ -401,6 +429,7 @@ class M12Window{
 			if (JSONSubconfig1!=NULL){
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Keyboard");
 				if (JSONSubconfig2!=NULL){
+					cJSON_AddStringToObject(JSONSubconfig2,"translation table",this->TTS.getSelected());
 					cJSON_AddBoolToObject(JSONSubconfig2,"auto hide indicator",this->PARAMETERS.io.keyboard.auto_hide_indicator);
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"DIN");
@@ -805,6 +834,8 @@ class M12Window{
 		CharsetSelector CHRS=CharsetSelector(RESOURCE_PATH);
 		ThemeSelector THMS=ThemeSelector(THEME_PATH);
 		ThemeNameInput THMNI=ThemeNameInput(THEME_PATH);
+		TranslationTableSelector TTS=TranslationTableSelector(KEYBOARD_PATH);
+		TranslationTableNameInput  TTNI=TranslationTableNameInput(KEYBOARD_PATH);
 		NotificationServer Notification;
 		CRTRenderer* p_CRTout;
 		KeyboardIndicator keyboardIndicator;
@@ -999,13 +1030,17 @@ class M12Window{
 					
 					ImGui::SeparatorText("Clavier");
 					if (ImGui::TreeNode("Clavier physique")){
-						ImGui::Text("L'émulateur est conçu pour un clavier AZERTY avec un pavé numérique (de préférence) et Verr. Num. désactivé.");
+						this->TTS.widget();
 						if (this->PARAMETERS.io.keyboard.num_lock){
 							ImGui::Indent();
 							ImGui::TextColored(ImVec4(1, 0, 0, 1), "Verr. Num. semble être activé. Certains charactères pouraient être inacessibles.");
 							ImGui::Unindent();
 						}
-						this->keyboardInput.InputTranslationWidget();
+						if (ImGui::TreeNode("Editeur de touches")){
+							this->TTNI.widget();
+							this->keyboardInput.InputTranslationWidget();
+							ImGui::TreePop();
+						}
 						ImGui::TreePop();
 					}
 					if (ImGui::TreeNode("Clavier virtuel")){
