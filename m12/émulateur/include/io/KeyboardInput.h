@@ -1400,92 +1400,30 @@ class KeyboardInput{
 		KeyboardState currentKeyboardState;
 		
 		const char* getM12KeyName(unsigned char key,bool shift=false,bool ctrl=false){//follow command numbers for simplification
-			static const char* const KN_[]={"Pavé 6","Volume -","Bis","Pavé 2","Pavé 4","Pavé 8","Pavé #","Pavé *","Pavé 3","Volume +","\xC2\xB7\xC2\xB7\xC2\xB7""/""\xC2\xB7\xC2\xB7\xC2\xB7","Pavé 1","Pavé 5","Pavé 7","Pavé 9","Pavé 0","Mem","Appel Répertoire","Haut Parleur",")","Entrée","M",":","Droite","ID 0x41","ID 0x43","Appel Annuaire","ID 0x47","ID 0x49","ID 0x4B","ID 0x4D","ID 0x4F","ç","à","On/Off","P","L","Haut","Gauche","Bas","!","Envoi","Répétition","I","O","K",";",",","è","Suite","Retour","U","J","N","B","Espace","-","Correction","Annulation","Y","H","G","C","V","(","Guide","Sommaire","T","F","X","Ctrl","Min/Maj","'","Fnct","Esc","\"","R","D","W","Shift","é","&","Connex/Fin","Z","E","A","S","Q","Menu émulateur","Impression d'écran","Plein écran","Combiné téléphonique","AltGr"};
-			static const char* const KNS[]={"§",">","$","=","]","[","\\","<","%","+","_","Flèche Haut","°","Origine","/","Insertion Caractère","Immpression Ecran","9","0","Verrouillage","Suppression Ligne","Suppression Caractère","Insertion Ligne","8","œ",".","?","7","6","5","4","3","2","1"};
-			static const char* const KNC[]={"_","|","¯","Flèche Gauche","Flèche Bas","±","}","{","\xC2\x97","÷","Flèche Droite","°","Effacement Page","Del","}","{","Tab","@","Œ","LF","ù","£","BS","¨","^","Can","Beta","Break"};
-			static const char* no_name="";
+			static const char* const KN_[]={"Pavé 6","Volume -","Bis","Pavé 2","Pavé 4","Pavé 8","Pavé #","Pavé *","Pavé 3","Volume +","Appel Express","Pavé 1","Pavé 5","Pavé 7","Pavé 9","Pavé 0","Mem","Appel Répertoire","Haut Parleur",")","Entrée","m",":","Droite","(ID 0x41)","(ID 0x43)","Appel Annuaire","(ID 0x47)","(ID 0x49)","(ID 0x4B)","(ID 0x4D)","(ID 0x4F)","ç","à","On/Off","p","l","Haut","Gauche","Bas","!","Envoi","Répétition","i","o","k",";",",","è","Suite","Retour","u","j","n","b","Espace","-","Correction","Annulation","y","h","g","c","v","(","Guide","Sommaire","t","f","x","Ctrl","Min/Maj","'","Fnct","Esc","\"","r","d","w","Shift","é","&","Connex/Fin","z","e","a","s","q"};
+			static const char* const KNS[]={"§","(Volume -)","(Bis)",">","$","=","]","[","\\","(Volume +)","(Appel Express)","<","%","+","_","Flèche Haut","(Mem)","(Appel Répertoire)","(Haut Parleur)","°","Origine","M","/","Insertion Caractère","(ID 0x41)","(ID 0x43)","Immpression Ecran","(ID 0x47)","(ID 0x49)","(ID 0x4B)","(ID 0x4D)","(ID 0x4F)","9","0","Verrouillage","P","L","Suppression Ligne","Suppression Caractère","Insertion Ligne","8","Envoi","\xC2\x9C","I","O","K",".","?","7","Suite","Retour","U","J","N","B","Espace","6","Correction","Annulation","Y","H","G","C","V","5","Guide","Sommaire","T","F","X","Ctrl","Min/Maj","4","Fnct","Esc","3","R","D","W","Shift","2","1","Connex/Fin","Z","E","A","S","Q"};
+			static const char* const KNC[]={"_","(Volume -)","(Bis)","|","¯","Flèche Gauche","Flèche Bas","±","}","Volume +","Appel Express","{","\xC2\x97","÷","Flèche Droite","°","(Mem)","(Appel Répertoire)","(Haut Parleur)",")","Effacement Page","0/D","0/A","(Droite)","(ID 0x41)","(ID 0x43)","(Appel Annuaire)","(ID 0x47)","(ID 0x49)","(ID 0x4B)","(ID 0x4D)","(ID 0x4F)","(ç)","(à)","(On/Off)","1/0","0/C","(Haut)","Del","(Bas)","1/F","}","{","Tab","0/F","0/B","0/B","1/C","(è)","@","Œ","1/5","LF","0/E","0/2","Espace","1/D","ù","£","1/9","BS","0/7","0/3","1/6","(()","¨","^","1/4","0/6","Can","Ctrl","Min/Maj","0/0","Fnct","(Esc)","1/E","1/2","0/4","1/7","Shift","Beta","(&)","Break","1/A","0/5","0/1","1/3","1/1"};
+			static const char* const KNSPE[]={"Menu émulateur","Impression d'écran","Plein écran","Combiné téléphonique","AltGr"};
 			if (shift&&ctrl){
 				shift=false;
 				ctrl=false;
 			}
-			if (ctrl){
-				switch (key){
-					case 0x11:return KNC[0];
-					case 0x17:return KNC[1];
-					case 0x19:return KNC[2];
-					case 0x1B:return KNC[3];
-					case 0x1D:return KNC[4];
-					case 0x1F:return KNC[5];
-					case 0x21:return KNC[6];
-					case 0x27:return KNC[7];
-					case 0x29:return KNC[8];
-					case 0x2B:return KNC[9];
-					case 0x2D:return KNC[10];
-					case 0x2F:return KNC[11];
-					case 0x39:return KNC[12];
-					case 0x5D:return KNC[13];
-					case 0x63:return KNC[14];
-					case 0x65:return KNC[15];
-					case 0x67:return KNC[16];
-					case 0x73:return KNC[17];
-					case 0x75:return KNC[18];
-					case 0x79:return KNC[19];
-					case 0x83:return KNC[20];
-					case 0x85:return KNC[21];
-					case 0x89:return KNC[22];
-					case 0x93:return KNC[23];
-					case 0x95:return KNC[24];
-					case 0x9B:return KNC[25];
-					case 0xB1:return KNC[26];
-					case 0xB5:return KNC[27];
-				}
-				if (key!=0x7F&&key!=0x9D&&key!=0xA3&&key!=0xAF&&key<=0xBF&&key>=0x11){//not space bar or added buttons
-					return no_name;
-				}
-			}
-			else if (shift){
-				switch (key){
-					case 0x11:return KNS[0];
-					case 0x17:return KNS[1];
-					case 0x19:return KNS[2];
-					case 0x1B:return KNS[3];
-					case 0x1D:return KNS[4];
-					case 0x1F:return KNS[5];
-					case 0x21:return KNS[6];
-					case 0x27:return KNS[7];
-					case 0x29:return KNS[8];
-					case 0x2B:return KNS[9];
-					case 0x2D:return KNS[10];
-					case 0x2F:return KNS[11];
-					case 0x37:return KNS[12];
-					case 0x39:return KNS[13];
-					case 0x3D:return KNS[14];
-					case 0x3F:return KNS[15];
-					case 0x45:return KNS[16];
-					case 0x51:return KNS[17];
-					case 0x53:return KNS[18];
-					case 0x55:return KNS[19];
-					case 0x5B:return KNS[20];
-					case 0x5D:return KNS[21];
-					case 0x5F:return KNS[22];
-					case 0x61:return KNS[23];
-					case 0x65:return KNS[24];
-					case 0x6D:return KNS[25];
-					case 0x6F:return KNS[26];
-					case 0x71:return KNS[27];
-					case 0x81:return KNS[28];
-					case 0x91:return KNS[29];
-					case 0xA1:return KNS[30];
-					case 0xA7:return KNS[31];
-					case 0xB1:return KNS[32];
-					case 0xB3:return KNS[33];
-				}
-			}
-			
 			if (!(bool)(key&1)) return NULL;
 			key=(key>>1)-8;
-			if (key>=sizeof(KN_)/sizeof(KN_[0])) return NULL;
-			return KN_[key];		
+			if (ctrl){
+				if (key<sizeof(KNC)/sizeof(KNC[0])) return KNC[key];
+				key-=sizeof(KNC)/sizeof(KNC[0]);
+			}
+			else if (shift){
+				if (key<sizeof(KNS)/sizeof(KNS[0])) return KNS[key];
+				key-=sizeof(KNS)/sizeof(KNS[0]);
+			}
+			else{
+				if (key<sizeof(KN_)/sizeof(KN_[0])) return KN_[key];
+				key-=sizeof(KN_)/sizeof(KN_[0]);
+			}
+			if (key>=sizeof(KNSPE)/sizeof(KNSPE[0])) return NULL;
+			return KNSPE[key];
 		}
 		
 		const char* getKeyName(int key, int scancode){
@@ -1576,6 +1514,7 @@ class KeyboardInput{
 		}
 		
 		bool selectVKey(unsigned char* vkey, bool* shift, bool* ctrl){
+			constexpr unsigned char keyOrder[]={0x55,0xA5,0xA3,0x63,0x75,0x65,0x93,0x85,0x95,0x83,0x73,0xB5,0x31,0x35,0x23,0x13,0x45,0x33,0x25,0x15,0x27,0x17,0x21,0x19,0x29,0x11,0x2B,0x1B,0x2D,0x2F,0x1F,0x1D,0x6F,0x6D,0x3D,0xB3,0xB1,0xA7,0xA1,0x91,0x81,0x71,0x61,0x51,0x53,0x37,0x7F,0xBB,0x7D,0x8D,0xAB,0xB9,0x99,0x8B,0x89,0x67,0x79,0x6B,0x59,0x3B,0x7B,0x69,0x57,0xBF,0xA9,0xBD,0x97,0x77,0x8F,0xAD,0x9B,0x87,0xB7,0x5B,0x5D,0x5F,0x3F,0x39,0xAF,0x9D,0x9F,0x41,0x43,0x47,0x49,0x4B,0x4D,0x4F};
 			bool update=false;
 			if (*vkey==0){
 				if (ImGui::Selectable("Ajouter une action")) ImGui::OpenPopup("vkey_select_popup");
@@ -1635,7 +1574,7 @@ class KeyboardInput{
 							*shift=false;
 							*ctrl=false;
 						}
-						for (int i=0x11;i<=0xBF;i+=2){
+						for (unsigned char i: keyOrder){
 							const char* vkn=this->getM12KeyName(i,*shift,*ctrl);
 							if (vkn!=NULL){
 								if (p==0) ImGui::TableNextRow();
