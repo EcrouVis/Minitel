@@ -267,7 +267,8 @@ class KeyboardInput{
 		void InputTranslationWidget(){
 			ImGui::Text("Les touches de l'émulateur sont les suivantes:");
 			int removeKey=0;
-			if (ImGui::BeginTable("Touche",6,ImGuiTableFlags_Borders|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_NoHostExtendX,ImVec2(0, 0))){
+			if (ImGui::BeginTable("Touche",6,ImGuiTableFlags_BordersV|ImGuiTableFlags_SizingFixedSame|ImGuiTableFlags_ScrollX|ImGuiTableFlags_ScrollY|ImGuiTableFlags_RowBg|ImGuiTableFlags_HighlightHoveredColumn,ImVec2(0, 0))){
+				ImGui::TableSetupScrollFreeze(0, 1);
 				ImGui::TableSetupColumn("Touche physique", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (Shift)", ImGuiTableColumnFlags_None);
@@ -275,6 +276,7 @@ class KeyboardInput{
 				ImGui::TableSetupColumn("Action (AltGr)", ImGuiTableColumnFlags_None);
 				ImGui::TableSetupColumn("Action (Shift+AltGr)", ImGuiTableColumnFlags_None);
 				ImGui::TableHeadersRow();
+				
 				for (size_t n=0;n<this->tableOrder.size();n++){
 					int i=this->tableOrder[n];
 					if (this->translationKeyTableM[i]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)){
