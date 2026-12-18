@@ -958,8 +958,8 @@ class M12Window{
 					ImGui::BeginChild("Child", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None, ImGuiWindowFlags_None);
 					
 					ImGui::SeparatorText("Informations");
-					ImGui::Text("Appuyez sur F1 pour afficher/cacher le menu.");
-					ImGui::Text("Faites un clique droit pour afficher le menu rapide.");
+					ImGui::Text("Par défaut, appuyez sur F1 pour afficher/cacher le menu.");
+					ImGui::Text("Faites un clic droit pour afficher le menu rapide.");
 					
 					ImGui::SeparatorText("Contrôle de l'émulateur");
 					if(this->PARAMETERS.p_gState->minitelOn.load(std::memory_order_relaxed)){
