@@ -1538,6 +1538,52 @@ class SimplifiedMinitelNetworkAppPrinter: public SimplifiedMinitelNetworkApp{
 class SimplifiedMinitelNetworkAppAutoStart: public SimplifiedMinitelNetworkApp{
 	public:
 		std::atomic_bool autoStart=false;
+		
+		virtual void PWRCallback(bool b) override final{
+			if (this->PWR&&!b) this->PTout=true;
+			this->PWR=b;
+		}
+		
+		virtual void PTCallback(bool b) override final{
+			this->PTin=b;
+		}
+		
+		virtual void RxCallback(unsigned char d) override final{
+			constexpr unsigned short P=0b0110100110010110;
+			d=((bool)(((P>>(d&0x0F))^(P>>(d>>4)))&0x01))?0x1A:d&0x7F;
+			
+			if (!this->vdts.updateSequence(d)) return;
+			
+			if (this->PTout){
+				if (this->autoStart.load(std::memory_order_relaxed)&&this->isStandbyEvent()&&this->PTin==true){
+					this->PTout=false;
+					this->TxBuffer.push(0x1B);
+					this->TxBuffer.push(0xBB);
+					this->TxBuffer.push(0x6A);
+					this->TxBuffer.push(0xD8);
+					this->TxBuffer.push(0x41);
+				}
+			}
+			else{
+				
+			}
+		}
+		
+		virtual bool TxEmpty() override final{
+			return this->TxBuffer.empty();
+		}
+		
+		virtual unsigned char TxPop() override final{
+			unsigned char d=this->TxBuffer.front();
+			constexpr unsigned short P=0b0110100110010110;
+			d^=((P>>(d&0x0F))^(P>>(d>>4)))<<7;
+			this->TxBuffer.pop();
+			return d;
+		}
+		
+		virtual void TxQueueEmptyCallback() final override{
+			if (this->TxEmpty()) this->stop_delay_cnt=this->stop_delay_50ms;
+		}
 	
 		virtual void CLKCallback() final override{
 			if ((bool)this->stop_delay_cnt){
@@ -1547,56 +1593,17 @@ class SimplifiedMinitelNetworkAppAutoStart: public SimplifiedMinitelNetworkApp{
 				}
 			}
 		}
-		virtual void RxCallback(unsigned char d) final override{
-			if (this->starting&&this->PTin){
-				if (d==0x72&&this->prevRx==0x93){
-					this->transmission_index=0;
-					this->starting=false;
-					this->PTout=false;
-				}
-				this->prevRx=d;
-			}
-		}
-		virtual void TxQueueEmptyCallback() final override{
-			if (this->TxEmpty()) this->stop_delay_cnt=this->stop_delay_50ms;
-		}
-		virtual void PTCallback(bool b) final override{
-			if (b&&!this->PTin) this->prevRx=0;
-			this->PTin=b;
-		}
-		virtual void PWRCallback(bool b) final override{
-			if (b&&!this->PWR&&this->autoStart.load(std::memory_order_relaxed)){
-				this->starting=true;
-				this->PTout=true;
-				this->stop_delay_cnt=0;
-			}
-			this->PWR=b;
-		};
-		virtual bool TxEmpty() final override{
-			return this->transmission_index>=sizeof(this->cmd)/sizeof(this->cmd[0]);
-		}
-		virtual unsigned char TxPop() final override{
-			if (this->TxEmpty()){
-				return 0;
-			}
-			else{
-				return this->cmd[this->transmission_index++];
-			}
-		}
 	private:
-		//bool PTout=true;
 		bool PTin=false;
 		bool PWR=false;
-		bool starting=false;
+		VideotexSplitter vdts;
 		
-		unsigned char prevRx=0;
-		
-		constexpr static unsigned char cmd[]={0x1B,0xBB,0x6A,0xD8,0x41};
-		
-		unsigned char transmission_index=0;//ensure don't exit before sending cmd
+		std::queue<unsigned char> TxBuffer;
 		
 		constexpr static unsigned short stop_delay_50ms=480;
 		unsigned short stop_delay_cnt=0;
+		
+		bool isStandbyEvent(){return this->vdts.getSequenceType()==VideotexSplitter::SequenceType::SEP&&this->vdts.sequence.back()==0x72;}
+		
 };
-
 #endif
