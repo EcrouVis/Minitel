@@ -810,8 +810,8 @@ class M12Window{
 							}
 							break;
 						case CLOCK_UNRESPONSIVE:
+							this->AIO->uninitPhoneLine();
 							if (this->AIO->phoneOutput){
-								this->AIO->uninitPhoneLine();
 								this->Notification.notify("La sortie audio n'a pas répondu à temps.\nDésactivation forcée de l'interface audio.",ImVec4(1,0,0,1));
 							}
 							break;
