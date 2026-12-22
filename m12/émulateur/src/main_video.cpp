@@ -284,41 +284,11 @@ class M12Window{
 					
 					//CRT
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"CRT");
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"width factor");
-					if (cJSON_IsNumber(c_param)){
-						this->PARAMETERS.io.crt.width_factor=c_param->valuedouble;
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"black level");
-					if (cJSON_IsNumber(c_param)){
-						this->PARAMETERS.io.crt.black_level=c_param->valuedouble;
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"curvature");
-					if (cJSON_IsNumber(c_param)){
-						this->PARAMETERS.io.crt.curvature=c_param->valuedouble;
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"decay");
-					if (cJSON_IsNumber(c_param)){
-						this->PARAMETERS.io.crt.decay=c_param->valuedouble;
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"scanline");
-					if (cJSON_IsBool(c_param)){
-						this->PARAMETERS.io.crt.scanline=cJSON_IsTrue(c_param);
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"rgb");
-					if (cJSON_IsBool(c_param)){
-						this->PARAMETERS.io.crt.rgb=cJSON_IsTrue(c_param);
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"bilinear filter");
-					if (cJSON_IsBool(c_param)){
-						this->PARAMETERS.io.crt.bilinear_filter=cJSON_IsTrue(c_param);
-					}
+					this->CRTOut.importConfig(subconfig2);
 					
 					//Other
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Other");
 					this->AutoStart.importConfig(subconfig2);
-					/*if (cJSON_IsBool(c_param)){
-						this->AutoStart.autoStart.store(cJSON_IsTrue(c_param),std::memory_order_relaxed);
-					}*/
 					//"os rtc" loaded later
 					
 					//emulation config -> last
@@ -426,7 +396,7 @@ class M12Window{
 			
 			//display
 			
-			this->p_CRTout=new CRTRenderer(this->window,&(this->PARAMETERS));
+			this->CRTOut.Init();
 			
 			constexpr char msg[]="Appuyez sur F1 pour faire apparaitre le menu";
 			this->Notification.notify(msg,ImVec4(0,1,1,1));
@@ -481,20 +451,6 @@ class M12Window{
 						this->Printer.exportConfig(JSONSubconfig3);
 					}
 					JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig2,"Websocket");
-					/*if (JSONSubconfig2!=NULL&&this->PARAMETERS.io.peri.websocket.p_peri!=NULL){
-						SimplifiedMinitelNetworkAppLocalWebsocket* pws=(SimplifiedMinitelNetworkAppLocalWebsocket*)this->PARAMETERS.io.peri.websocket.p_peri;
-						char* url=pws->getURL();
-						cJSON_AddStringToObject(JSONSubconfig2,"URL",url);
-						free(url);
-						cJSON_AddNumberToObject(JSONSubconfig2,"baudrate",pws->parameters.baudrate.load(std::memory_order_relaxed));
-						cJSON_AddBoolToObject(JSONSubconfig2,"parity",pws->parameters.parity.load(std::memory_order_relaxed));
-						cJSON_AddNumberToObject(JSONSubconfig2,"ping",pws->parameters.ping.load(std::memory_order_relaxed));
-						cJSON_AddNumberToObject(JSONSubconfig2,"display",pws->parameters.display.load(std::memory_order_relaxed));
-						cJSON_AddBoolToObject(JSONSubconfig2,"echo",pws->parameters.echo.load(std::memory_order_relaxed));
-						cJSON_AddBoolToObject(JSONSubconfig2,"extended keyboard",pws->parameters.extendedKeyboard.load(std::memory_order_relaxed));
-						cJSON_AddBoolToObject(JSONSubconfig2,"uppercase",pws->parameters.upperCase.load(std::memory_order_relaxed));
-						cJSON_AddBoolToObject(JSONSubconfig2,"cursor",pws->parameters.cursor.load(std::memory_order_relaxed));
-					}*/
 					if (JSONSubconfig2!=NULL){
 						this->MNWebsocket.exportConfig(JSONSubconfig2);
 					}
@@ -528,13 +484,7 @@ class M12Window{
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"CRT");
 				if (JSONSubconfig2!=NULL){
-					cJSON_AddNumberToObject(JSONSubconfig2,"width factor",this->PARAMETERS.io.crt.width_factor);
-					cJSON_AddNumberToObject(JSONSubconfig2,"black level",this->PARAMETERS.io.crt.black_level);
-					cJSON_AddNumberToObject(JSONSubconfig2,"curvature",this->PARAMETERS.io.crt.curvature);
-					cJSON_AddNumberToObject(JSONSubconfig2,"decay",this->PARAMETERS.io.crt.decay);
-					cJSON_AddBoolToObject(JSONSubconfig2,"scanline",this->PARAMETERS.io.crt.scanline);
-					cJSON_AddBoolToObject(JSONSubconfig2,"rgb",this->PARAMETERS.io.crt.rgb);
-					cJSON_AddBoolToObject(JSONSubconfig2,"bilinear filter",this->PARAMETERS.io.crt.bilinear_filter);
+					this->CRTOut.exportConfig(JSONSubconfig2);
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Other");
 				if (JSONSubconfig2!=NULL){
@@ -579,8 +529,6 @@ class M12Window{
 			ImGui_ImplOpenGL3_Shutdown();
 			ImGui_ImplGlfw_Shutdown();
 			ImGui::DestroyContext();
-			//emulation screen
-			delete this->p_CRTout;
 			
 			delete this->p_UpdateChecker;
 			
@@ -631,7 +579,7 @@ class M12Window{
 							break;
 						}
 						case CRT_BUFFER:
-							this->p_CRTout->setBuffer((CRTBuffer*)ms.p);
+							this->CRTOut.setBuffer((CRTBuffer*)ms.p);
 							break;
 						case AUDIO_BUFFER:
 							this->AIO->ab=(AudioBuffer*)ms.p;
@@ -789,7 +737,7 @@ class M12Window{
 		TranslationTableSelector TTS=TranslationTableSelector(KEYBOARD_PATH);
 		TranslationTableNameInput  TTNI=TranslationTableNameInput(KEYBOARD_PATH);
 		NotificationServer Notification;
-		CRTRenderer* p_CRTout;
+		CRTModule CRTOut;
 		KeyboardIndicator keyboardIndicator;
 		KeyboardInput keyboardInput;
 		Mailbox* p_mb_circuit;
@@ -847,7 +795,7 @@ class M12Window{
 			//TODO: pause emulation triggers?
 			
 			//render frame emulator
-			this->p_CRTout->render();
+			this->CRTOut.render(this->window);
 	 
 			//render frame imgui
 			ImGui::Render();
@@ -1022,15 +970,6 @@ class M12Window{
 						ImGui::TreePop();
 					}
 					
-					/*ImGui::SeparatorText("Prise péri-informatique");
-					
-					if (ImGui::TreeNode("Connexion Websocket")){
-						ImGui::Text("Accès au service: Shift+Connexion/Fin W");
-						ImGui::Text("Arrêt du service: Shift+Connexion/Fin x2");
-						ImGui::TextDisabled("Certaines associations de paramètres peuvent ne pas être interprétés par le minitel.");
-						ImGui::TextDisabled("Les Websockets sécurisés (wss) sont aussi pris en charge.");
-						ImGui::TreePop();
-					}*/
 					this->MNWebsocket.widget();
 					
 					this->Printer.widget();
@@ -1096,52 +1035,7 @@ class M12Window{
 					}
 					
 					ImGui::SeparatorText("Vidéo");
-					if (ImGui::TreeNode("Paramètres d'affichage CRT")){
-						ImGui::Text("Préréglages:");
-						ImGui::Indent();
-						if(ImGui::Button("Original")){
-							this->PARAMETERS.io.crt.black_level=CRT_retro_preset.black_level;
-							this->PARAMETERS.io.crt.curvature=CRT_retro_preset.curvature;
-							this->PARAMETERS.io.crt.decay=CRT_retro_preset.decay;
-							this->PARAMETERS.io.crt.scanline=CRT_retro_preset.scanline;
-							this->PARAMETERS.io.crt.rgb=CRT_retro_preset.rgb;
-						}
-						ImGui::SameLine();
-						if(ImGui::Button("Moderne")){
-							this->PARAMETERS.io.crt.black_level=CRT_modern_preset.black_level;
-							this->PARAMETERS.io.crt.curvature=CRT_modern_preset.curvature;
-							this->PARAMETERS.io.crt.decay=CRT_modern_preset.decay;
-							this->PARAMETERS.io.crt.scanline=CRT_modern_preset.scanline;
-							this->PARAMETERS.io.crt.rgb=CRT_modern_preset.rgb;
-						}
-						ImGui::Unindent();
-						ImGui::Text("Facteur d'étirement de l'image:");
-						ImGui::Indent();
-						ImGui::SliderFloat("##crt_width", &(this->PARAMETERS.io.crt.width_factor), 0.5, 1.5, "x%.3f");
-						this->PARAMETERS.io.crt.display_effects=ImGui::IsItemActive();
-						ImGui::SameLine();
-						if(ImGui::Button("Réinitialiser##crt_width")) this->PARAMETERS.io.crt.width_factor=this->default_parameters.io.crt.width_factor;
-						ImGui::Unindent();
-						ImGui::Text("Niveau de luminosité du noir:");
-						ImGui::Indent();
-						ImGui::SliderFloat("##crt_black_level", &(this->PARAMETERS.io.crt.black_level), 0., 20., "%.1f%%");
-						this->PARAMETERS.io.crt.display_effects=this->PARAMETERS.io.crt.display_effects||ImGui::IsItemActive();
-						ImGui::Unindent();
-						ImGui::Text("Courbure de l'écran:");
-						ImGui::Indent();
-						ImGui::SliderFloat("##crt_curvature", &(this->PARAMETERS.io.crt.curvature), 0., 0.5, "%.3f");
-						this->PARAMETERS.io.crt.display_effects=this->PARAMETERS.io.crt.display_effects||ImGui::IsItemActive();
-						ImGui::Unindent();
-						ImGui::Text("Durée de rétention de l'image:");
-						ImGui::Indent();
-						ImGui::SliderFloat("##crt_decay", &(this->PARAMETERS.io.crt.decay), 0., 1., "%.3fs");
-						this->PARAMETERS.io.crt.display_effects=this->PARAMETERS.io.crt.display_effects||ImGui::IsItemActive();
-						ImGui::Unindent();
-						ImGui::Checkbox("Lignes de balayage",&(this->PARAMETERS.io.crt.scanline));
-						ImGui::Checkbox("Sortie vidéo RGB",&(this->PARAMETERS.io.crt.rgb));
-						if (ImGui::Checkbox("Filtre bilinéaire",&(this->PARAMETERS.io.crt.bilinear_filter))) this->p_CRTout->updateTexture(true);
-						ImGui::TreePop();
-					}
+					this->PARAMETERS.io.crt.display_effects=this->CRTOut.widget();
 					
 					if (ImGui::TreeNode("Témoins lumineux")){
 						ImGui::Checkbox("Cacher automatiquement les lampes témoins du clavier",&(this->PARAMETERS.io.keyboard.auto_hide_indicator));

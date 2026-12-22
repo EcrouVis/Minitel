@@ -1,11 +1,12 @@
-#ifndef VIDEO_H
-#define VIDEO_H
-#include "Parameters.h"
+#ifndef CRT_RENDERER_H
+#define CRT_RENDERER_H
 #include "circuit/CRTBuffer.h"
 
 #include "glad/glad.h"
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
+#include "imgui.h"
+#include "cJSON/cJSON.h"
 
 #include <cstdio>
 #include <cmath>
@@ -16,10 +17,7 @@
 
 class CRTRenderer{
 	public:
-		CRTRenderer(GLFWwindow* window,Parameters* p_PARAMETERS){
-			this->p_PARAMETERS=p_PARAMETERS;
-			this->window=window;
-			
+		void Init(){
 			glGenVertexArrays(1,&(this->VertexArrayID));
 			glBindVertexArray(this->VertexArrayID);
 			
@@ -49,7 +47,7 @@ class CRTRenderer{
 		void setBuffer(CRTBuffer* p_buffer){
 			this->p_buffer=p_buffer;
 		}
-		void render(){
+		void render(GLFWwindow* window){
 			if (this->p_buffer!=NULL){
 				glUseProgram(this->ProgramID);
 				
@@ -58,10 +56,10 @@ class CRTRenderer{
 				glUniform1i(this->TextureID,0);
 				
 				int width, height;
-				glfwGetFramebufferSize(this->window, &width, &height);
+				glfwGetFramebufferSize(window, &width, &height);
 				GLfloat scale[2];
-				float l2_1=width*this->p_PARAMETERS->io.crt.height;
-				float l2_2=height*this->p_PARAMETERS->io.crt.width*this->p_PARAMETERS->io.crt.width_factor;
+				float l2_1=width*this->CRTHeight;
+				float l2_2=height*this->CRTWidth*this->Parameters.width_factor;
 				if (l2_1<l2_2){
 					scale[0]=0.5;
 					scale[1]=-0.5*l2_2/l2_1;
@@ -70,19 +68,13 @@ class CRTRenderer{
 					scale[0]=0.5*l2_1/l2_2;
 					scale[1]=-0.5;
 				}
-				/*if (height%252!=0){
-					scale[1]=-0.5*((float)height)/((float)(height-(height%252)));
-				}
-				if (width%962!=0){
-					scale[0]=0.5*((float)width)/((float)(width-(width%962)));
-				}*/
 				glUniform2fv(this->ScaleID,1,scale);
 				
-				glUniform1f(this->BlackLevelID,this->p_PARAMETERS->io.crt.black_level*0.01);
+				glUniform1f(this->BlackLevelID,this->Parameters.black_level*0.01);
 				
-				glUniform1f(this->CurvatureID,this->p_PARAMETERS->io.crt.curvature);
+				glUniform1f(this->CurvatureID,this->Parameters.curvature);
 				
-				glUniform1i(this->ScanlineID,this->p_PARAMETERS->io.crt.scanline);
+				glUniform1i(this->ScanlineID,this->Parameters.scanline);
 				
 				glEnableVertexAttribArray(0);
 				glBindBuffer(GL_ARRAY_BUFFER,this->VertexBufferID);
@@ -92,13 +84,27 @@ class CRTRenderer{
 				glDisableVertexAttribArray(0);
 			}
 		}
+	protected:
+		struct CRTParameters{
+			bool rgb;
+			float black_level;
+			float curvature;
+			float decay;
+			bool scanline;
+			float width_factor;
+			bool bilinear_filter;
+		};
+		static constexpr CRTParameters CRTRetroPreset{false,12.5,0.225,1./3.,true,2./3,false};
+		static constexpr CRTParameters CRTModernPreset{true,0.,0.,0.,false,2./3,false};
+		CRTParameters Parameters=CRTRetroPreset;
+		
 		void updateTexture(bool force=false){
 			if (this->p_buffer==NULL) return;
 			static unsigned char crtbuffer_data[VIDEO_FRAME_SIZE];
 			this->p_buffer->getVideoFrame(crtbuffer_data);
 			glBindTexture(GL_TEXTURE_2D,this->TextureID);
 			constexpr unsigned char l[]={0,102,179,204,128,153,230,255};
-			if (this->p_PARAMETERS->io.crt.rgb){
+			if (this->Parameters.rgb){
 				for (int i=0;i<(250+2)*(3*40*8+2);i++){
 					this->screenTexture[3*i]=crtbuffer_data[i>>1];
 					if ((bool)(i&1)) this->screenTexture[3*i]&=0x0F;
@@ -139,14 +145,14 @@ class CRTRenderer{
 			
 			if (force||memcmp(this->screenTexture,this->screenTextureDisplay,sizeof(this->screenTexture))){
 				float alpha;
-				if (this->p_PARAMETERS->io.crt.decay<1e-14) alpha=0;
-				else alpha=std::exp(-3*dt/this->p_PARAMETERS->io.crt.decay);
+				if (this->Parameters.decay<1e-14) alpha=0;
+				else alpha=std::exp(-3*dt/this->Parameters.decay);
 				
 				for (unsigned int i=0;i<sizeof(this->screenTexture)/sizeof(this->screenTexture[0]);i++){
 					this->screenTextureDisplay[i]=std::max((unsigned char)(((float)this->screenTextureDisplay[i])*alpha),this->screenTexture[i]);
 				}
 				glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,3*40*8+2,250+2,0, GL_RGB, GL_UNSIGNED_BYTE,this->screenTextureDisplay);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,this->p_PARAMETERS->io.crt.bilinear_filter?GL_LINEAR:GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,this->Parameters.bilinear_filter?GL_LINEAR:GL_NEAREST);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,GL_LINEAR);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -154,8 +160,6 @@ class CRTRenderer{
 		}
 	private:
 		CRTBuffer* p_buffer=NULL;
-		GLFWwindow* window;
-		Parameters* p_PARAMETERS;
 		GLuint VertexArrayID;
 		GLuint VertexBufferID;
 		static constexpr GLfloat VertexBufferData[12]={
@@ -217,6 +221,9 @@ void main(){\n\
 		GLuint CurvatureID;
 		GLuint ScanlineID;
 		
+		static constexpr float CRTWidth=480;
+		static constexpr float CRTHeight=250;
+		
 		unsigned char screenTexture[(250+2)*(3*40*8+2)*3];
 		
 		unsigned char screenTextureDisplay[(250+2)*(3*40*8+2)*3];
@@ -274,6 +281,98 @@ void main(){\n\
 			glDetachShader(this->ProgramID,this->FragmentShaderID);
 			glDeleteShader(this->VertexShaderID);
 			glDeleteShader(this->FragmentShaderID);
+		}
+};
+
+class CRTModule: public CRTRenderer{
+	public:
+		bool widget(){
+			bool active=false;
+			if (ImGui::TreeNode("Paramètres d'affichage CRT")){
+				ImGui::Text("Préréglages:");
+				ImGui::Indent();
+				if(ImGui::Button("Original")){
+					this->Parameters=this->CRTRetroPreset;
+				}
+				ImGui::SameLine();
+				if(ImGui::Button("Moderne")){
+					this->Parameters=this->CRTModernPreset;
+				}
+				ImGui::Unindent();
+				
+				ImGui::Text("Facteur d'étirement de l'image:");
+				ImGui::Indent();
+				ImGui::SliderFloat("##crt_width", &(this->Parameters.width_factor), 0.5, 1.5, "x%.3f");
+				active=active||ImGui::IsItemActive();
+				ImGui::SameLine();
+				if(ImGui::Button("Réinitialiser##crt_width")) this->Parameters.width_factor=this->CRTRetroPreset.width_factor;
+				ImGui::Unindent();
+				
+				ImGui::Text("Niveau de luminosité du noir:");
+				ImGui::Indent();
+				ImGui::SliderFloat("##crt_black_level", &(this->Parameters.black_level), 0., 20., "%.1f%%");
+				active=active||ImGui::IsItemActive();
+				ImGui::Unindent();
+				
+				ImGui::Text("Courbure de l'écran:");
+				ImGui::Indent();
+				ImGui::SliderFloat("##crt_curvature", &(this->Parameters.curvature), 0., 0.5, "%.3f");
+				active=active||ImGui::IsItemActive();
+				ImGui::Unindent();
+				
+				ImGui::Text("Durée de rétention de l'image:");
+				ImGui::Indent();
+				ImGui::SliderFloat("##crt_decay", &(this->Parameters.decay), 0., 1., "%.3fs");
+				active=active||ImGui::IsItemActive();
+				ImGui::Unindent();
+				
+				ImGui::Checkbox("Lignes de balayage",&(this->Parameters.scanline));
+				ImGui::Checkbox("Sortie vidéo RGB",&(this->Parameters.rgb));
+				if (ImGui::Checkbox("Filtre bilinéaire",&(this->Parameters.bilinear_filter))) this->updateTexture(true);
+				ImGui::TreePop();
+			}
+			return active;
+		}
+		
+		void importConfig(cJSON* config){
+			cJSON* c_param=cJSON_GetObjectItemCaseSensitive(config,"width factor");
+			if (cJSON_IsNumber(c_param)){
+				this->Parameters.width_factor=c_param->valuedouble;
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"black level");
+			if (cJSON_IsNumber(c_param)){
+				this->Parameters.black_level=c_param->valuedouble;
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"curvature");
+			if (cJSON_IsNumber(c_param)){
+				this->Parameters.curvature=c_param->valuedouble;
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"decay");
+			if (cJSON_IsNumber(c_param)){
+				this->Parameters.decay=c_param->valuedouble;
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"scanline");
+			if (cJSON_IsBool(c_param)){
+				this->Parameters.scanline=cJSON_IsTrue(c_param);
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"rgb");
+			if (cJSON_IsBool(c_param)){
+				this->Parameters.rgb=cJSON_IsTrue(c_param);
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"bilinear filter");
+			if (cJSON_IsBool(c_param)){
+				this->Parameters.bilinear_filter=cJSON_IsTrue(c_param);
+			}
+		}
+		
+		void exportConfig(cJSON* config){
+			cJSON_AddNumberToObject(config,"width factor",this->Parameters.width_factor);
+			cJSON_AddNumberToObject(config,"black level",this->Parameters.black_level);
+			cJSON_AddNumberToObject(config,"curvature",this->Parameters.curvature);
+			cJSON_AddNumberToObject(config,"decay",this->Parameters.decay);
+			cJSON_AddBoolToObject(config,"scanline",this->Parameters.scanline);
+			cJSON_AddBoolToObject(config,"rgb",this->Parameters.rgb);
+			cJSON_AddBoolToObject(config,"bilinear filter",this->Parameters.bilinear_filter);
 		}
 };
 

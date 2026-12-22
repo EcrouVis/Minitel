@@ -111,21 +111,10 @@ struct P_Speaker{
 	float volume=100.;
 };
 struct P_CRT{
-	bool rgb;
-	float black_level;
-	float curvature;
-	float decay;
-	bool scanline;
-	float width_factor=2./3.;
-	static constexpr float width=480;
-	static constexpr float height=250;
-	bool bilinear_filter=false;
 	bool display_effects=false;
 	bool error_loading_texture=false;
 	void* ts9347=NULL;
 };
-constexpr P_CRT CRT_retro_preset{false,12.5,0.225,1./3.,true};
-constexpr P_CRT CRT_modern_preset{true,0.,0.,0.,false};
 struct P_Other{
 	std::atomic_bool* os_rtc=NULL;
 	std::atomic_bool* auto_start=NULL;
@@ -135,7 +124,7 @@ struct P_IO{
 	P_Modem modem;
 	P_Buzzer buzzer;
 	P_Speaker speaker;
-	P_CRT crt=CRT_retro_preset;
+	P_CRT crt;
 	P_Other other;
 };
 struct P_Debug{
