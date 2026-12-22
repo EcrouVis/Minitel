@@ -15,6 +15,8 @@
 #include "circuit/PhoneLineBuffer.h"
 #include "circuit/TS7514.h"
 #include "circuit/DIN5/MinitelNetwork.h"
+#include "modules/MinitelNetworkModules.h"
+#include "modules/RTCNetworkModules.h"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -47,7 +49,6 @@
 #include "io/CRTRenderer.h"
 #include "io/KeyboardIndicator.h"
 #include "io/KeyboardInput.h"
-#include "io/PrinterOutput.h"
 #include "io/AudioIO.h"
 
 #include "io/FileAccess.h"
@@ -71,6 +72,27 @@ class M12Window{
 			this->PARAMETERS.p_gState=p_GlobalState;
 			this->p_mb_circuit=p_mb_circuit;
 			this->p_mb_video=p_mb_video;
+			
+			thread_message ms;
+			ms.cmd=MINITEL_NETWORK_MODULE;
+			ms.p=(void*)&(this->AutoStart);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=MINITEL_NETWORK_MODULE;
+			ms.p=(void*)&(this->Printer);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=MINITEL_NETWORK_MODULE;
+			ms.p=(void*)&(this->MNWebsocket);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=RTC_NETWORK_MODULE;
+			ms.p=(void*)&(this->RTCMinipavi);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=RTC_NETWORK_MODULE;
+			ms.p=(void*)&(this->RTCHacker);
+			this->p_mb_circuit->send(&ms);
 			
 			bool fullscreen=false;
 			double fontDPI=1;
@@ -208,11 +230,24 @@ class M12Window{
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"auto hide indicator");
 					if (cJSON_IsBool(c_param)) this->PARAMETERS.io.keyboard.auto_hide_indicator=cJSON_IsTrue(c_param);
 					
+					//DIN
+					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"DIN");
+					
+					//Printer
+					cJSON* subconfig3=cJSON_GetObjectItemCaseSensitive(subconfig2,"Printer");
+					
+					this->Printer.importConfig(subconfig3);
+					
+					//Websocket
+					subconfig3=cJSON_GetObjectItemCaseSensitive(subconfig2,"Websocket");
+					
+					this->MNWebsocket.importConfig(subconfig3);
+					
 					//Phone line
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Phone line");
 					
 					//Audio interface
-					cJSON* subconfig3=cJSON_GetObjectItemCaseSensitive(subconfig2,"Audio interface");
+					subconfig3=cJSON_GetObjectItemCaseSensitive(subconfig2,"Audio interface");
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig3,"capture device id");
 					if (cJSON_IsString(c_param)){
 						size_t sdid;
@@ -279,6 +314,11 @@ class M12Window{
 					}
 					
 					//Other
+					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Other");
+					this->AutoStart.importConfig(subconfig2);
+					/*if (cJSON_IsBool(c_param)){
+						this->AutoStart.autoStart.store(cJSON_IsTrue(c_param),std::memory_order_relaxed);
+					}*/
 					//"os rtc" loaded later
 					
 					//emulation config -> last
@@ -393,6 +433,8 @@ class M12Window{
 			
 			this->keyboardIndicator.Init();
 			
+			this->Printer.setNotificationServer(&(this->Notification));
+			
 			this->p_UpdateChecker=new UpdateChecker(p_mb_video,&(this->PARAMETERS));
 			
 			//audio
@@ -436,11 +478,10 @@ class M12Window{
 				if (JSONSubconfig2!=NULL){
 					JSONSubconfig3=cJSON_AddObjectToObject(JSONSubconfig2,"Printer");
 					if (JSONSubconfig3!=NULL){
-						if (this->PARAMETERS.io.peri.printer.p_activated!=NULL) cJSON_AddBoolToObject(JSONSubconfig3,"enabled",this->PARAMETERS.io.peri.printer.p_activated->load(std::memory_order_relaxed));
-						if (this->PARAMETERS.io.peri.printer.p_fr!=NULL) cJSON_AddBoolToObject(JSONSubconfig3,"fr",this->PARAMETERS.io.peri.printer.p_fr->load(std::memory_order_relaxed));
+						this->Printer.exportConfig(JSONSubconfig3);
 					}
 					JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig2,"Websocket");
-					if (JSONSubconfig2!=NULL&&this->PARAMETERS.io.peri.websocket.p_peri!=NULL){
+					/*if (JSONSubconfig2!=NULL&&this->PARAMETERS.io.peri.websocket.p_peri!=NULL){
 						SimplifiedMinitelNetworkAppLocalWebsocket* pws=(SimplifiedMinitelNetworkAppLocalWebsocket*)this->PARAMETERS.io.peri.websocket.p_peri;
 						char* url=pws->getURL();
 						cJSON_AddStringToObject(JSONSubconfig2,"URL",url);
@@ -453,6 +494,9 @@ class M12Window{
 						cJSON_AddBoolToObject(JSONSubconfig2,"extended keyboard",pws->parameters.extendedKeyboard.load(std::memory_order_relaxed));
 						cJSON_AddBoolToObject(JSONSubconfig2,"uppercase",pws->parameters.upperCase.load(std::memory_order_relaxed));
 						cJSON_AddBoolToObject(JSONSubconfig2,"cursor",pws->parameters.cursor.load(std::memory_order_relaxed));
+					}*/
+					if (JSONSubconfig2!=NULL){
+						this->MNWebsocket.exportConfig(JSONSubconfig2);
 					}
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Phone line");
@@ -495,7 +539,7 @@ class M12Window{
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Other");
 				if (JSONSubconfig2!=NULL){
 					if (this->PARAMETERS.io.other.os_rtc!=NULL) cJSON_AddBoolToObject(JSONSubconfig2,"os rtc",this->PARAMETERS.io.other.os_rtc->load(std::memory_order_relaxed));
-					if (this->PARAMETERS.io.other.auto_start!=NULL) cJSON_AddBoolToObject(JSONSubconfig2,"auto start",this->PARAMETERS.io.other.auto_start->load(std::memory_order_relaxed));
+					this->AutoStart.exportConfig(JSONSubconfig2);
 				}
 			}
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"Update");
@@ -540,12 +584,6 @@ class M12Window{
 			
 			delete this->p_UpdateChecker;
 			
-			//indicators
-			//printer output
-			if (this->PARAMETERS.io.peri.printer.last_print!=NULL){
-				free(this->PARAMETERS.io.peri.printer.last_print);
-				this->PARAMETERS.io.peri.printer.last_print=NULL;
-			}
 			//glfw
 			//glfwDestroyWindow(this->window);//not necessary
 			glfwTerminate();
@@ -610,85 +648,6 @@ class M12Window{
 							this->AIO->plb=(PhoneLineBuffer*)ms.p;
 							this->AIO->plb->setVolumeOutdB(this->PARAMETERS.io.modem.audio.volume_out_db);
 							this->AIO->plb->setVolumeIndB(this->PARAMETERS.io.modem.audio.volume_in_db);
-							break;
-						case AUTO_START_MODULE:
-							this->PARAMETERS.io.other.auto_start=&(((SimplifiedMinitelNetworkAppAutoStart*)ms.p)->autoStart);
-							{
-								if (this->JSONConfig!=NULL){
-									cJSON* json_o=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"IO");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"Other");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"auto start");
-									if (cJSON_IsBool(json_o)){
-										this->PARAMETERS.io.other.auto_start->store(cJSON_IsTrue(json_o),std::memory_order_relaxed);
-									}
-								}
-							}
-							break;
-						case PRINTER:
-							this->PARAMETERS.io.peri.printer.p_activated=&(((SimplifiedMinitelNetworkAppPrinter*)ms.p)->activated);
-							this->PARAMETERS.io.peri.printer.p_fr=&(((SimplifiedMinitelNetworkAppPrinter*)ms.p)->fr);
-							{
-								if (this->JSONConfig!=NULL){
-									cJSON* json_o=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"IO");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"DIN");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"Printer");
-									cJSON* json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"enabled");
-									if (cJSON_IsBool(json_o2)){
-										this->PARAMETERS.io.peri.printer.p_activated->store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"fr");
-									if (cJSON_IsBool(json_o2)){
-										this->PARAMETERS.io.peri.printer.p_fr->store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-								}
-							}
-							break;
-						case WEBSOCKET_DIN:
-							{
-								this->PARAMETERS.io.peri.websocket.p_peri=ms.p;
-								SimplifiedMinitelNetworkAppLocalWebsocket* pws=(SimplifiedMinitelNetworkAppLocalWebsocket*)ms.p;
-								if (this->JSONConfig!=NULL){
-									cJSON* json_o=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"IO");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"DIN");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"Websocket");
-									cJSON* json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"URL");
-									if (cJSON_IsString(json_o2)){
-										pws->setURL(json_o2->valuestring);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"baudrate");
-									if (cJSON_IsNumber(json_o2)&&json_o2->valueint>=0&&json_o2->valueint<4){
-										pws->parameters.baudrate.store(json_o2->valueint,std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"parity");
-									if (cJSON_IsBool(json_o2)){
-										pws->parameters.parity.store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"ping");
-									if (cJSON_IsNumber(json_o2)&&json_o2->valueint>=0&&json_o2->valueint<4){
-										pws->parameters.ping.store(json_o2->valueint,std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"display");
-									if (cJSON_IsNumber(json_o2)&&json_o2->valueint>=0&&json_o2->valueint<4){
-										pws->parameters.display.store(json_o2->valueint,std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"echo");
-									if (cJSON_IsBool(json_o2)){
-										pws->parameters.echo.store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"extended keyboard");
-									if (cJSON_IsBool(json_o2)){
-										pws->parameters.extendedKeyboard.store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"uppercase");
-									if (cJSON_IsBool(json_o2)){
-										pws->parameters.upperCase.store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-									json_o2=cJSON_GetObjectItemCaseSensitive(json_o,"cursor");
-									if (cJSON_IsBool(json_o2)){
-										pws->parameters.cursor.store(cJSON_IsTrue(json_o2),std::memory_order_relaxed);
-									}
-								}
-							}
 							break;
 						case UC:
 						{
@@ -762,13 +721,6 @@ class M12Window{
 						case NOTIFICATION_YELLOW:this->Notification.notify((const char*)ms.p,ImVec4(1,1,0,1));free(ms.p);break;
 						case NOTIFICATION_CYAN:this->Notification.notify((const char*)ms.p,ImVec4(0,1,1,1));free(ms.p);break;
 						case NOTIFICATION_PURPLE:this->Notification.notify((const char*)ms.p,ImVec4(1,0,1,1));free(ms.p);break;
-						case PRINT_FINISHED:
-							if (this->PARAMETERS.io.peri.printer.last_print!=NULL){
-								free(this->PARAMETERS.io.peri.printer.last_print);
-							}
-							this->PARAMETERS.io.peri.printer.last_print=(char*)ms.p;
-							this->PARAMETERS.io.peri.printer.show=true;
-							break;
 						case MODEM:
 							this->PARAMETERS.debug.mreg.RPROG=&(((TS7514*)ms.p)->REG[((TS7514*)ms.p)->RPROG]);
 							this->PARAMETERS.debug.mreg.RDTMF=&(((TS7514*)ms.p)->REG[((TS7514*)ms.p)->RDTMF]);
@@ -848,6 +800,13 @@ class M12Window{
 		
 		cJSON* JSONConfig=NULL;
 		
+		AutoStartModule AutoStart;
+		PrinterModule Printer;
+		WebsocketModule MNWebsocket;
+		
+		RTCMinipaviModule RTCMinipavi;
+		RTCHackerModule RTCHacker;
+		
 		void render(){
 			int width, height;
 			glfwGetFramebufferSize(this->window, &width, &height);
@@ -860,8 +819,8 @@ class M12Window{
 			ImGui::NewFrame();
 			ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);//disable ImGui shortcut that could interfer
 			ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);
-			//ImGui::ShowDemoWindow(NULL);
-			if (this->PARAMETERS.io.peri.printer.show) PrinterOutput(this->window,&(this->Notification),&(this->PARAMETERS.io.peri.printer));
+			ImGui::ShowDemoWindow(NULL);
+			this->Printer.window();
 			if (this->PARAMETERS.imgui.show_menu) this->mainMenuWindow();
 			if (this->PARAMETERS.debug.eram.mem!=NULL&&this->PARAMETERS.debug.eram.show) memoryWindow("RAM externe",&(this->PARAMETERS.debug.eram));
 			if (this->PARAMETERS.debug.erom.mem!=NULL&&this->PARAMETERS.debug.erom.show) memoryWindow("ROM externe",&(this->PARAMETERS.debug.erom));
@@ -1063,7 +1022,7 @@ class M12Window{
 						ImGui::TreePop();
 					}
 					
-					ImGui::SeparatorText("Prise péri-informatique");
+					/*ImGui::SeparatorText("Prise péri-informatique");
 					
 					if (ImGui::TreeNode("Connexion Websocket")){
 						ImGui::Text("Accès au service: Shift+Connexion/Fin W");
@@ -1071,39 +1030,10 @@ class M12Window{
 						ImGui::TextDisabled("Certaines associations de paramètres peuvent ne pas être interprétés par le minitel.");
 						ImGui::TextDisabled("Les Websockets sécurisés (wss) sont aussi pris en charge.");
 						ImGui::TreePop();
-					}
+					}*/
+					this->MNWebsocket.widget();
 					
-					if (this->PARAMETERS.io.peri.printer.p_activated!=NULL){
-						if (ImGui::TreeNode("Imprimante Vidéotex")){
-
-							bool printer_activated=this->PARAMETERS.io.peri.printer.p_activated->load(std::memory_order_relaxed);
-							if (ImGui::Checkbox("Imprimante activée",&printer_activated)) this->PARAMETERS.io.peri.printer.p_activated->store(printer_activated,std::memory_order_relaxed);
-							
-							if (printer_activated){
-								ImGui::Text("Impression: Fnct+I F (français) / Fnct+I A (anglais)");
-							
-								int lang = this->PARAMETERS.io.peri.printer.p_fr->load(std::memory_order_relaxed)?1:0;
-								ImGui::Text("Langue de l'imprimante:");
-								ImGui::Indent();
-								ImGui::RadioButton("français", &lang, 1);
-								ImGui::SameLine();
-								ImGui::RadioButton("anglais", &lang, 0);
-								ImGui::Unindent();
-								this->PARAMETERS.io.peri.printer.p_fr->store((bool)lang,std::memory_order_relaxed);
-								
-								ImGui::TextDisabled("L'imprimante ne prends pas en charge les charactères semi-graphiques et le DRCS.");
-								ImGui::TextDisabled("Pour que l'impression marche:");
-								ImGui::Indent();
-								ImGui::TextDisabled("Le minitel doit être en standard Vidéotex ou mixte.");
-								ImGui::TextDisabled("La prise périinformatique doit être libre et non hinibée.");
-								ImGui::Unindent();
-							}
-								
-							if (this->PARAMETERS.io.peri.printer.last_print!=NULL) ImGui::Checkbox("Afficher la dernière impression",&(this->PARAMETERS.io.peri.printer.show));
-							
-							ImGui::TreePop();
-						}
-					}
+					this->Printer.widget();
 					//ImGui::Checkbox("Afficher les notifications##peri",&(this->PARAMETERS.io.peri.notify_state));
 					
 					ImGui::SeparatorText("Modem");
@@ -1134,23 +1064,9 @@ class M12Window{
 						ImGui::TreePop();
 					}
 					
-					if (ImGui::TreeNode("Minipavi")){
-						ImGui::Text("N° de téléphone: 09 72 10 17 21");
-						
-						ImGui::TextDisabled("Connexion au websocket minipavi via le modem.");
-						ImGui::TextDisabled("Le débit est de 1200Bauds en réception et 75Bauds en émission.");
-						
-						ImGui::TreePop();
-					}
+					this->RTCMinipavi.widget();
 					
-					if (ImGui::TreeNode("3614 Hacker")){
-						ImGui::Text("N° de téléphone: 09 72 52 72 52");
-						
-						ImGui::TextDisabled("Connexion au websocket 3614 Hacker via le modem.");
-						ImGui::TextDisabled("Le débit est de 1200Bauds en réception et 75Bauds en émission.");
-						
-						ImGui::TreePop();
-					}
+					this->RTCHacker.widget();
 					
 					ImGui::SeparatorText("Son");
 					if (ImGui::TreeNode("Buzzer")){
@@ -1238,11 +1154,7 @@ class M12Window{
 						ImGui::Checkbox("Utiliser la date de l'ordinateur pour l'horloge temps réel",&(os_rtc));
 						this->PARAMETERS.io.other.os_rtc->store(os_rtc,std::memory_order_relaxed);
 					}
-					if (this->PARAMETERS.io.other.auto_start!=NULL){
-						bool auto_start=this->PARAMETERS.io.other.auto_start->load(std::memory_order_relaxed);
-						ImGui::Checkbox("Allumer le minitel au lancement de l'émulation",&(auto_start));
-						this->PARAMETERS.io.other.auto_start->store(auto_start,std::memory_order_relaxed);
-					}
+					this->AutoStart.widget();
 					
 					ImGui::EndChild();
 					ImGui::EndTabItem();

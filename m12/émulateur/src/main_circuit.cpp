@@ -33,7 +33,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	//create ic
 	SRAM_64k eram;
 	ROM_256k erom;
-	IOLogger iol;//debug
 	m80C32 uc;
 	TS7514 modem;
 	TS9347wVRAM video;
@@ -43,13 +42,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	WatchdogTimer wt;
 	Keyboard kb;
 	Clocks CLKs;
-	SimplifiedMinitelNetwork smn;
-	SimplifiedMinitelNetworkAppLocalWebsocket smnalw;
-	smn.registerApp(&smnalw);
-	SimplifiedMinitelNetworkAppPrinter smnap;
-	smn.registerApp(&smnap);
-	SimplifiedMinitelNetworkAppAutoStart smnas;
-	smn.registerApp(&smnas);
 	
 	CRTBuffer crtb;
 	
@@ -59,17 +51,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	BuzzerFilter bzf(3000);
 	SpeakerFilter spkf;
 	
+	SimplifiedMinitelNetwork smn;
 	RTCNetwork rtcn;
-	RTCServiceWebsocket rtcsm(std::vector<unsigned char>{0,9,7,2,1,0,1,7,2,1},
-#if defined(M12_USE_TLS)
-			"wss://go.minipavi.fr:8181"
-#else
-			"ws://go.minipavi.fr:8182"
-#endif
-	);
-	rtcn.subscribeService((RTCService*)&rtcsm);
-	RTCServiceWebsocket rtcsh(std::vector<unsigned char>{0,9,7,2,5,2,7,2,5,2},"ws://mntl.joher.com:2018/?echo");
-	rtcn.subscribeService((RTCService*)&rtcsh);
+	
 	RTCServiceAudio rtcsa(std::vector<unsigned char>{0,0,0,0});
 	rtcn.subscribeService((RTCService*)&rtcsa);
 	/*RTCServiceMessage rtcm;
@@ -77,8 +61,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	
 	//construct circuit
-	auto Dbus=[&cpld,&eram,&video,&uc,&iol](unsigned char d){//in ic
-		iol.DChangeIn(d);
+	auto Dbus=[&cpld,&eram,&video,&uc](unsigned char d){//in ic
 		cpld.DChangeIn(d);
 		eram.DChangeIn(d);
 		video.DChangeIn(d);
@@ -108,8 +91,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	uc.subscribenPSEN(nPSENwire);
 	
-	auto ALEwire=[&cpld,&A16Latch,&A17Latch,&video,&iol](bool b){
-		iol.ALEChangeIn(b);
+	auto ALEwire=[&cpld,&A16Latch,&A17Latch,&video](bool b){
 		cpld.ALEChangeIn(b);
 		A16Latch.CChangeIn(b);
 		A17Latch.CChangeIn(b);
@@ -129,7 +111,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	unsigned char P1_uc=0xFF;
 	unsigned char P1_ext=0xFF;
-	auto P1bus=[&A16Latch,&A17Latch,&cpld,&iol,&modem,&video,&uc,&P1_uc,&P1_ext](unsigned char d){
+	auto P1bus=[&A16Latch,&A17Latch,&cpld,&modem,&video,&uc,&P1_uc,&P1_ext](unsigned char d){
 		P1_uc=d;
 		d&=P1_ext;
 		A16Latch.INChangeIn((bool)(d&1));
@@ -138,7 +120,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		modem.TxDChangeIn((bool)(d&(1<<3)));
 		modem.nRTSChangeIn((bool)(d&(1<<4)));
 		bool nCSVideo=(bool)(d&(1<<5));
-		iol.nCSChangeIn(nCSVideo);
 		video.nCSChangeIn(nCSVideo);
 		cpld.nCSChangeIn(nCSVideo);
 		uc.PXChangeIn(uc.P1,d);
@@ -161,16 +142,14 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	unsigned char P3_ext=0xFF;
 	bool PT_in=true;
 	//P3 unfinished
-	auto P3bus=[&cpld,&eram,&video,&uc,&iol,&wt,&smn,&P3_uc,&P3_ext,&PT_in](unsigned char d){
+	auto P3bus=[&cpld,&eram,&video,&uc,&wt,&smn,&P3_uc,&P3_ext,&PT_in](unsigned char d){
 		P3_uc=d;
 		d&=P3_ext;
 		bool nRD=(bool)(d&0x80);
 		bool nWR=(bool)(d&0x40);
-		iol.nWEChangeIn(nWR);
 		eram.nWEChangeIn(nWR);
 		video.RnWChangeIn(nWR);
 		cpld.nWEChangeIn(nWR);
-		iol.nOEChangeIn(nRD);
 		eram.nOEChangeIn(nRD);
 		video.DSChangeIn(nRD);
 		cpld.nOEChangeIn(nRD);
@@ -308,15 +287,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	phoneLine.subscribeWireLine([&rtcn,&kb](unsigned short d){rtcn.phoneLineChangeIn(d);kb.phoneLineChangeIn(d);});
 	phoneLine.subscribeWireModem([&modem](unsigned short d){modem.RA2ChangeIn(d);});
 	
-	smnap.subscribePrintFinished([p_mb_video](const char* p){
-		char* pc=(char*)malloc(strlen(p)*sizeof(char)+1);
-		strcpy(pc,p);
-		thread_message ms_p_notif;
-		ms_p_notif.cmd=PRINT_FINISHED;
-		ms_p_notif.p=pc;
-		p_mb_video->send(&ms_p_notif);
-	});
-	
 	rtcsa.subscribeIOState([p_mb_video](bool b){
 		thread_message ms_p_notif;
 		ms_p_notif.cmd=b?AUDIO_PHONE_LINE_ON:AUDIO_PHONE_LINE_OFF;
@@ -339,80 +309,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		}
 		if ((cmd&0xF0)==0x30) buzzer=cmd;
 	};
-
-	auto dbgIOIN=[](unsigned char a,unsigned char d){
-		switch (a){
-			case 0x20:
-			case 0x21:
-			case 0x22:
-			case 0x23:
-			case 0x24:
-			case 0x25:
-			case 0x26:
-			case 0x27:
-			case 0x28:
-			case 0x29:
-			case 0x2A:
-			case 0x2B:
-			case 0x2C:
-			case 0x2D:
-			case 0x2E:
-			case 0x2F:
-				
-			case 0x40:
-			case 0x41:
-			case 0x42:
-			case 0x43:
-			case 0x44:
-			case 0x45:
-			case 0x50:
-			case 0x51:
-			case 0x70:
-				
-				break;
-			default:
-				printf("IO: Write to unknown IO A: 0x%02X / D: 0x%02X\n",a,d);
-				break;
-		}
-	};
-	iol.subscribeIN(dbgIOIN);
-	
-	auto dbgIOOUT=[](unsigned char a,unsigned char d){
-		switch (a){
-			case 0x20:
-			case 0x21:
-			case 0x22:
-			case 0x23:
-			case 0x24:
-			case 0x25:
-			case 0x26:
-			case 0x27:
-			case 0x28:
-			case 0x29:
-			case 0x2A:
-			case 0x2B:
-			case 0x2C:
-			case 0x2D:
-			case 0x2E:
-			case 0x2F:
-				
-			case 0x40:
-			case 0x41:
-			case 0x42:
-			case 0x43:
-			case 0x44:
-			case 0x45:
-			case 0x50:
-			case 0x51:
-			case 0x70:
-				
-				break;
-			default:
-				printf("IO: Read from unknown IO A: 0x%02X / D: 0x%02X\n",a,d);
-				break;
-		}
-	};
-	iol.subscribeOUT(dbgIOOUT);
 	
 #ifdef M12_USE_DECOMP_TOOLS
 	RuntimeDecompiler rtd(&uc);
@@ -433,7 +329,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&rtcsa](){
+	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&rtcsa,&smn](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -488,6 +384,12 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					break;
 				case EMU_SHUTDOWN:
 					CLKs.setStop(true);
+					break;
+				case MINITEL_NETWORK_MODULE:
+					smn.registerApp((SimplifiedMinitelNetworkApp*)(ms.p));
+					break;
+				case RTC_NETWORK_MODULE:
+					rtcn.subscribeService((RTCService*)(ms.p));
 					break;
 				default:
 					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
@@ -623,18 +525,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	ms.p=(void*)&plb;
 	ms.cmd=PHONE_LINE_BUFFER;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&smnap;
-	ms.cmd=PRINTER;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&smnalw;
-	ms.cmd=WEBSOCKET_DIN;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&smnas;
-	ms.cmd=AUTO_START_MODULE;
 	p_mb_video->send(&ms);
 	
 	

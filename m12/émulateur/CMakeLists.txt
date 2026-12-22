@@ -516,11 +516,13 @@ target_sources(m12
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
 		
+		include/modules/MinitelNetworkModules.h
+		include/modules/RTCNetworkModules.h
+		
 		include/io/CRTRenderer.h
 		include/io/KeyboardIndicator.h
 		include/io/KeyboardInput.h
 		include/io/NotificationServer.h
-		include/io/PrinterOutput.h
 		include/io/AudioIO.h
 		
 		include/icon/M12_icon_square.png.h

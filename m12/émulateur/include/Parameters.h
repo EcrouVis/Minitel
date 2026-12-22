@@ -90,21 +90,6 @@ struct P_Keyboard{
 	ImVec2 azerty_keys_window_pos;
 	bool auto_hide_indicator=true;
 };
-struct P_Peri_Websocket{
-	void* p_peri=NULL;
-};
-struct P_Peri_Printer{
-	std::atomic_bool* p_activated=NULL;
-	std::atomic_bool* p_fr=NULL;
-	bool show=false;
-	char* last_print=NULL;
-};
-struct P_Peri{
-	//bool plugged=false;
-	bool notify_state=true;
-	P_Peri_Websocket websocket;
-	P_Peri_Printer printer;
-};
 struct P_Modem_Audio{
 	ma_device_id captureDeviceId={0};
 	ma_device_id playbackDeviceId={0};
@@ -147,7 +132,6 @@ struct P_Other{
 };
 struct P_IO{
 	P_Keyboard keyboard;
-	P_Peri peri;
 	P_Modem modem;
 	P_Buzzer buzzer;
 	P_Speaker speaker;
