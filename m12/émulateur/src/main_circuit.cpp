@@ -418,8 +418,10 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	RuntimeDecompiler rtd(&uc);
 	uc.debug_signal_alu_before_exec=[p_gState,&CLKs,&rtd,&uc](){
 		rtd.update();
-#else
+#elif defined(M12_DEBUG_80C32)
 	uc.debug_signal_alu_before_exec=[p_gState,&CLKs,&uc](){
+#else
+	uc.debug_signal_alu_before_exec=[p_gState,&CLKs](){
 #endif
 		CLKs.setPause(p_gState->stepByStep.load(std::memory_order_relaxed));
 #ifdef M12_DEBUG_80C32

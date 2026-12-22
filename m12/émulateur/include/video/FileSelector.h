@@ -431,6 +431,7 @@ class ThemeSelector{
 			if (this->searchDir!=NULL) free((void*)this->searchDir);
 			if (this->FileSelected!=NULL) free((void*)this->FileSelected);
 			std::for_each(this->FileCandidate.begin(), this->FileCandidate.end(), [](char* f) { free(f); });
+			if (this->NiceNameMem!=NULL) free(this->NiceNameMem);
 		}
 		void setDir(const char* dir){
 			if (this->searchDir!=NULL) free(this->searchDir);
@@ -508,6 +509,8 @@ class ThemeSelector{
 		
 		std::function<void(char*)> selectionCallback=[](char* f){};
 		
+		char* NiceNameMem=NULL;
+		
 		bool isCandidate(const char* f){
 			for (const char* b: this->Builtin){
 				if (strcmp(f,b)==0) return true;
@@ -534,7 +537,14 @@ class ThemeSelector{
 			if (strcmp(f,this->Builtin[0])==0) return "ImGui Sombre (intégré)";
 			if (strcmp(f,this->Builtin[1])==0) return "ImGui Clair (intégré)";
 			if (strcmp(f,this->Builtin[2])==0) return "ImGui Classique (intégré)";
-			return std::filesystem::path(f).filename().stem().string().c_str();
+			std::string nns=std::filesystem::path(f).filename().stem().string();
+			const char* nn=nns.c_str();
+			if (this->NiceNameMem==NULL||strlen(this->NiceNameMem)<strlen(nn)){
+				if (this->NiceNameMem!=NULL) free(this->NiceNameMem);
+				this->NiceNameMem=(char*)malloc((strlen(nn)+1)*sizeof(char));
+			}
+			strcpy(this->NiceNameMem,nn);
+			return this->NiceNameMem;
 		}
 };
 class ThemeNameInput{
@@ -598,6 +608,7 @@ class TranslationTableSelector{
 			if (this->searchDir!=NULL) free((void*)this->searchDir);
 			if (this->FileSelected!=NULL) free((void*)this->FileSelected);
 			std::for_each(this->FileCandidate.begin(), this->FileCandidate.end(), [](char* f) { free(f); });
+			if (this->NiceNameMem!=NULL) free(this->NiceNameMem);
 		}
 		void setDir(const char* dir){
 			if (this->searchDir!=NULL) free(this->searchDir);
@@ -675,6 +686,8 @@ class TranslationTableSelector{
 		
 		std::function<void(char*)> selectionCallback=[](char* f){};
 		
+		char* NiceNameMem=NULL;
+		
 		bool isCandidate(const char* f){
 			for (const char* b: this->Builtin){
 				if (strcmp(f,b)==0) return true;
@@ -699,7 +712,14 @@ class TranslationTableSelector{
 		}
 		const char* NiceName(const char* f){
 			if (strcmp(f,this->Builtin[0])==0) return "AZERTY (intégré)";
-			return std::filesystem::path(f).filename().stem().string().c_str();
+			std::string nns=std::filesystem::path(f).filename().stem().string();
+			const char* nn=nns.c_str();
+			if (this->NiceNameMem==NULL||strlen(this->NiceNameMem)<strlen(nn)){
+				if (this->NiceNameMem!=NULL) free(this->NiceNameMem);
+				this->NiceNameMem=(char*)malloc((strlen(nn)+1)*sizeof(char));
+			}
+			strcpy(this->NiceNameMem,nn);
+			return this->NiceNameMem;
 		}
 };
 class TranslationTableNameInput{

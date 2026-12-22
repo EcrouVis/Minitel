@@ -23,8 +23,8 @@ void memoryWindow(const char* w_title,imguiMemoryView* memView){
 		a=a>>4;
 		n_nibble++;
 	}
-	
-	char la[n_nibble+1];
+	constexpr int n_nibble_max=5;
+	char la[n_nibble_max+1];
 	std::fill(la,la+n_nibble,0x20);
 	la[n_nibble-1]=0x78;
 	la[n_nibble]=0;

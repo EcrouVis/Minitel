@@ -450,8 +450,8 @@ class TS7514{//TODO: correct sample gains
 		float ATxI_mean_value=0;
 		float ATxI_sample_out=0;
 #ifdef M12_SSE1
-		float ATxIFilterBufferXA[4] alignas(16);
-		float ATxIFilterBufferB[4] alignas(16);
+		alignas(32) float ATxIFilterBufferXA[4];// alignas(16);
+		alignas(32) float ATxIFilterBufferB[4];// alignas(16);
 #else
 		float ATxIFilterBuffer[6];
 #endif

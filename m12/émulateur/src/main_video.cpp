@@ -1483,24 +1483,24 @@ class M12Window{
 			if ((!io.WantCaptureKeyboard)||action==GLFW_RELEASE){
 				unsigned char vkey=p_M12Window->keyboardInput.InputTranslate(window,key,action);
 				switch (vkey){
-					case p_M12Window->keyboardInput.M12_SPECIAL_MENU:
+					case KeyboardInput::M12_SPECIAL_MENU:
 						p_M12Window->PARAMETERS.imgui.show_menu=!p_M12Window->PARAMETERS.imgui.show_menu;
 						break;
-					case p_M12Window->keyboardInput.M12_SPECIAL_SCREENSHOT:
+					case KeyboardInput::M12_SPECIAL_SCREENSHOT:
 						p_M12Window->takeScreenshot();
 						break;
-					case p_M12Window->keyboardInput.M12_SPECIAL_FULLSCREEN:
+					case KeyboardInput::M12_SPECIAL_FULLSCREEN:
 						if (glfwGetWindowMonitor(window)==NULL) p_M12Window->setWindowFullscreen();
 						else p_M12Window->setWindowWindowed();
 						break;
-					case p_M12Window->keyboardInput.M12_SPECIAL_TEST:
+					case KeyboardInput::M12_SPECIAL_TEST:
 					{
 						thread_message ms;
 						ms.cmd=SPECIAL;
 						p_M12Window->p_mb_circuit->send(&ms);
 						break;
 					}
-					case p_M12Window->keyboardInput.M12_SPECIAL_TOOGLE_HANDSET:
+					case KeyboardInput::M12_SPECIAL_TOOGLE_HANDSET:
 						p_M12Window->keyboardInput.toogleHandset();
 						break;
 				}
