@@ -348,6 +348,10 @@ class KeyboardInput{
 				}
 				
 				ImGui::TableNextRow();
+				if (this->scrollToBottom){
+					this->scrollToBottom=false;
+					ImGui::SetScrollHereY();
+				}
 				ImGui::TableSetColumnIndex(0);
 				bool couldNotBind=((this->bindedKey==GLFW_KEY_UNKNOWN)?true:(this->translationKeyTableM[this->bindedKey]!=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_)))||this->bindKey||(this->bindedVKeyM==(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_));
 				if (couldNotBind) ImGui::BeginDisabled();
@@ -356,6 +360,7 @@ class KeyboardInput{
 						this->bindedKey=GLFW_KEY_UNKNOWN;
 						this->bindedVKeyM=(M12_FLAG_N2_|M12_FLAG_S2_|M12_FLAG_C2_|M12_FLAG_A2_|M12_FLAG_SA2_);
 						this->bindedVKeyK[0]=this->bindedVKeyK[1]=this->bindedVKeyK[2]=this->bindedVKeyK[3]=this->bindedVKeyK[4]=0;
+						this->scrollToBottom=true;
 					}
 				if (couldNotBind){
 					if (ImGui::BeginItemTooltip()){
@@ -1450,6 +1455,7 @@ class KeyboardInput{
 		unsigned char bindedVKeyK[5]={0};
 		unsigned short bindedVKeyM=0;
 		bool bindKey=false;
+		bool scrollToBottom=false;
 		
 		std::atomic_bool VKeyState[88]={false};
 		Keyboard* p_keyboard=NULL;
