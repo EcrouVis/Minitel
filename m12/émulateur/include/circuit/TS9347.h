@@ -70,7 +70,7 @@ class TS9347wVRAM{
 		
 		inline unsigned char getMarginABGR();
 		static inline int getVideoIndex(const unsigned int line, const unsigned char column, bool mode40=true);
-		void setVideoOtputABGR(int index,unsigned char abgr);
+		void setVideoOutputABGR(int index,unsigned char abgr);
 		static int getSliceRAMIndex(unsigned char slice, unsigned char C, unsigned char Z);
 		unsigned char getYFromRow(unsigned char Y);
 		inline unsigned char getDisplayDistrict();

@@ -129,7 +129,7 @@ int TS9347wVRAM::getVideoIndex(const unsigned int line, const unsigned char colu
 	return (line+1)*(40*8*3+2)+1+column*((mode40)?8*3:6*2);
 }
 
-void TS9347wVRAM::setVideoOtputABGR(int index,unsigned char abgr){
+void TS9347wVRAM::setVideoOutputABGR(int index,unsigned char abgr){
 	if ((bool)(index&1)){
 		this->VIDEO_OUTPUT[index>>1]=(this->VIDEO_OUTPUT[index>>1]&0xF0)|(abgr&0x0F);
 	}
@@ -340,19 +340,19 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	//margin
 	if (column==0){
 		unsigned char c=this->getMarginABGR();
-		this->setVideoOtputABGR((line+1)*(40*8*3+2),c);
+		this->setVideoOutputABGR((line+1)*(40*8*3+2),c);
 		if (line==0){
 			for (int i=0;i<(40*8*3+2);i++){
-				this->setVideoOtputABGR(i,c);
+				this->setVideoOutputABGR(i,c);
 			}
 		}
 	}
 	else if (column==39){
 		unsigned char c=this->getMarginABGR();
-		this->setVideoOtputABGR((line+2)*(40*8*3+2)-1,c);
+		this->setVideoOutputABGR((line+2)*(40*8*3+2)-1,c);
 		if (line==249){
 			for (int i=0;i<(40*8*3+2);i++){
-				this->setVideoOtputABGR(251*(40*8*3+2)+i,c);
+				this->setVideoOutputABGR(251*(40*8*3+2)+i,c);
 			}
 		}
 	}
@@ -364,7 +364,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		unsigned char c=this->getMarginABGR();
 		int j=getVideoIndex(line,column);
 		for (int i=0;i<24;i++){
-			this->setVideoOtputABGR(j+i,c);
+			this->setVideoOutputABGR(j+i,c);
 		}
 		return;
 	}
@@ -432,8 +432,8 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 			int k=this->getVideoIndex(line,2*column+i,false);
 			for (int j=0;j<6;j++){
 				unsigned char clr=((c>>j)&1)?mc:sc;
-				this->setVideoOtputABGR(k+2*j,clr);
-				this->setVideoOtputABGR(k+2*j+1,clr);
+				this->setVideoOutputABGR(k+2*j,clr);
+				this->setVideoOutputABGR(k+2*j+1,clr);
 			}
 		}
 	}
@@ -610,9 +610,9 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		int j=this->getVideoIndex(line,column,true);
 		for (int i=0;i<8;i++){
 			unsigned char clr=(((c>>i)&1)?mc:sc);
-			this->setVideoOtputABGR(j+3*i,clr);
-			this->setVideoOtputABGR(j+3*i+1,clr);
-			this->setVideoOtputABGR(j+3*i+2,clr);
+			this->setVideoOutputABGR(j+3*i,clr);
+			this->setVideoOutputABGR(j+3*i+1,clr);
+			this->setVideoOutputABGR(j+3*i+2,clr);
 		}
 	}
 	
