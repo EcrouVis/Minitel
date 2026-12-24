@@ -291,55 +291,6 @@ class RTCNetwork{
 		enum State currentState=this->IDLE;
 };
 
-class RTCServiceAudio: public RTCService{
-	public:
-		RTCServiceAudio (std::vector<unsigned char> num):phoneNumber(num){
-		}
-		
-		virtual enum PhoneNumberState isCalled(std::vector<unsigned char>* pPhoneNumber) override final {
-			if (pPhoneNumber->size()>this->phoneNumber.size()) return NOT_PHONE_NUMBER;
-			for (size_t i=0;i<pPhoneNumber->size();i++){
-				if (this->phoneNumber[i]!=(*pPhoneNumber)[i]) return NOT_PHONE_NUMBER;
-			}
-			if (pPhoneNumber->size()==this->phoneNumber.size()) return PHONE_NUMBER_FINISHED;
-			return PHONE_NUMBER_ONGOING;
-		}
-		
-		virtual void phoneLineChangeIn(unsigned short s) override final{
-			if (((bool)(s&line_Closed))!=this->selected){
-				this->selected=!this->selected;
-				this->sendIOState(this->selected);
-				if (this->selected) this->sendPhoneLine(line_analog);
-			}
-		}
-		virtual float getPhoneLineSample(unsigned long sr) override final{
-			return this->sampleIn;
-		}
-		virtual void setPhoneLineSample(float s) override final{
-			this->sampleOut=s-this->sampleIn;//reduce echo
-		};
-		float getServiceSample(){
-			return this->sampleOut;
-		}
-		void setServiceSample(float s){
-			this->sampleIn=s;
-		}
-		
-		void subscribeIOState(std::function<void(bool)> f){
-			this->sendIOState=f;
-		}
-	
-	private:
-		bool selected=false;
-		
-		std::function<void(bool)> sendIOState=[](bool b){};
-		float sampleIn=0;
-		float sampleOut=0;
-		
-		std::vector<unsigned char> phoneNumber;
-		
-};
-
 class RTCDigitalService: public RTCService{
 	protected:
 		virtual void Init(){};

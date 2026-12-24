@@ -12,251 +12,255 @@
 #include "circuit/AudioBuffer.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/BuzzerFilter.h"
-#include "circuit/PhoneLineBuffer.h"
 
 #include <cstdlib>
 #include <atomic>
 
+#include "modules/RTCNetworkModules.h"
+
+class DefaultAudioOuput{
+	public:
+		DefaultAudioOuput(ma_device* pDevice):pAudioDevice(pDevice){
+			this->deviceConfig = ma_device_config_init(ma_device_type_playback);
+			this->deviceConfig.playback.format   = ma_format_f32;
+			this->deviceConfig.playback.channels = 1;
+			this->deviceConfig.sampleRate        = 0;//48000;
+			this->deviceConfig.noFixedSizedCallback=true;
+			this->deviceConfig.periodSizeInFrames = 512;
+			this->deviceConfig.wasapi.noAutoConvertSRC = true;
+		}
+		
+		bool initDevice(void* audio_thread_context, void (*audio_thread_callback)(ma_device*, void*, const void*, ma_uint32)){
+			
+			this->deviceConfig.dataCallback=audio_thread_callback;
+			this->deviceConfig.pUserData=audio_thread_context;
+			
+			if (ma_device_init(NULL, &this->deviceConfig, this->pAudioDevice) != MA_SUCCESS) {
+				printf("Failed to open playback device.\n");
+				exit(-1);
+			}
+			if (ma_device_start(this->pAudioDevice) != MA_SUCCESS) {
+				printf("Failed to start playback device.\n");
+				ma_device_uninit(this->pAudioDevice);
+				exit(-1);
+			}
+			
+			return true;
+		}
+		
+		void uninitDevice(){
+			if (ma_device_get_state(this->pAudioDevice)!=ma_device_state_uninitialized) ma_device_uninit(this->pAudioDevice);
+		}
+		
+		ma_uint32 getBufferLength(){
+			ma_uint32 r=512;
+			if (this->audioBuffer!=NULL){
+				r=this->audioBuffer->bufferLength;
+			}
+			return r;
+		}
+		ma_uint32 AudioIO(float* pInput, float* pOutput, ma_uint32 frameCount){
+			ma_uint32 r=512;
+			if (this->audioBuffer!=NULL){
+				r=this->audioBuffer->AudioOut((float*)pOutput,frameCount);
+			}
+			return r;
+		}
+		
+	protected:
+		SpeakerFilter* speakerFilter=NULL;
+		BuzzerFilter* buzzerFilter=NULL;
+		AudioBuffer* audioBuffer=NULL;
+		
+	private:
+		ma_device* pAudioDevice;
+		
+		ma_device_config deviceConfig;
+};
+
+class DefaultAudioModule: public DefaultAudioOuput{
+	public:
+		using DefaultAudioOuput::DefaultAudioOuput;
+		
+		void widget(){
+			if (ImGui::TreeNode("Buzzer")){
+				if (this->buzzerFilter!=NULL){
+					ImGui::Text("Volume:");
+					ImGui::Indent();
+					if (ImGui::SliderFloat("##buzzer_volume", &(this->buzzerVolumePercentage), 0., 100., "%.1f%%")) this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
+					ImGui::Unindent();
+				}
+				ImGui::Checkbox("Afficher une notification lorsque le minitel bip##buzzer",&(this->buzzerNotify));
+				ImGui::TreePop();
+			}
+			
+			if (ImGui::TreeNode("Haut-parleur")){
+				if (this->speakerFilter!=NULL){
+					ImGui::Text("Volume:");
+					ImGui::Indent();
+					if (ImGui::SliderFloat("##speaker_volume", &(this->speakerVolumePercentage), 0., 100., "%.1f%%")) this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
+					ImGui::Unindent();
+				}
+				ImGui::TreePop();
+			}
+			
+			if (ImGui::TreeNode("Combiné téléphonique")){
+				ImGui::TextDisabled("Le microphone n'est pas implémenté");
+				ImGui::TreePop();
+			}
+		}
+		
+		void buzzerSignal(){
+			constexpr char msg[]="<Buzzer>";
+			if (this->buzzerNotify) getNotificationServer()->notify(msg,ImVec4(1,0.5,0,1));
+		}
+		
+		void importConfig(cJSON* config){
+			cJSON* subconfig=cJSON_GetObjectItemCaseSensitive(config,"Buzzer");
+			cJSON* c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"notification");
+			if (cJSON_IsBool(c_param)){
+				this->buzzerNotify=cJSON_IsTrue(c_param);
+			}
+			c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"volume");
+			if (cJSON_IsNumber(c_param)){
+				this->buzzerVolumePercentage=c_param->valuedouble;
+				if (this->buzzerFilter!=NULL) this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
+			}
+			
+			//Speaker
+			subconfig=cJSON_GetObjectItemCaseSensitive(config,"Speaker");
+			c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"volume");
+			if (cJSON_IsNumber(c_param)){
+				this->speakerVolumePercentage=c_param->valuedouble;
+				if (this->speakerFilter!=NULL) this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
+			}
+		}
+		
+		void exportConfig(cJSON* config){
+			cJSON* subconfig=cJSON_AddObjectToObject(config,"Buzzer");
+			if (subconfig!=NULL){
+				cJSON_AddBoolToObject(subconfig,"notification",this->buzzerNotify);
+				cJSON_AddNumberToObject(subconfig,"volume",this->buzzerVolumePercentage);
+			}
+			subconfig=cJSON_AddObjectToObject(config,"Speaker");
+			if (subconfig!=NULL){
+				cJSON_AddNumberToObject(subconfig,"volume",this->speakerVolumePercentage);
+			}
+		}
+		
+		void setSpeakerFilter(SpeakerFilter* spkf){
+			this->speakerFilter=spkf;
+			this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
+		}
+		
+		void setBuzzerFilter(BuzzerFilter* bzf){
+			this->buzzerFilter=bzf;
+			this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
+		}
+		
+		void setAudioBuffer(AudioBuffer* ab){
+			this->audioBuffer=ab;
+		}
+	private:
+		float buzzerVolumePercentage=100;
+		float speakerVolumePercentage=100;
+		bool buzzerNotify=true;
+};
+
 class AudioIO{
 	public:
-		NotificationServer* Notification=NULL;
-		Parameters* p_PARAMETERS=NULL;
+		DefaultAudioModule defaultAudio=DefaultAudioModule(&audioDevice);
+		RTCAudioModule RTCAudio=RTCAudioModule(&audioDevice,1024);
 		
-		ma_context miniaudioContext;
-		ma_result result=MA_NO_DATA_AVAILABLE;
-		ma_device_info* pPlaybackDeviceInfos;
-		ma_uint32 playbackDeviceCount;
-		ma_device_info* pCaptureDeviceInfos;
-		ma_uint32 captureDeviceCount;
-		
-		bool phoneOutput=false;
-		ma_device_config audioDeviceConfig;
-		ma_device audioDevice;
-		ma_device_config phoneLineDeviceConfig;
-		
-		//shared data
-		Clocks* pCLKs=NULL;
-		SpeakerFilter* spkf=NULL;
-		BuzzerFilter* bzf=NULL;
-		AudioBuffer* ab=NULL;
-		PhoneLineBuffer* plb=NULL;
-		float samplesRemaining[UCHAR_MAX];
-		unsigned char samplesRemainingIndex;
-		
-		AudioIO(Parameters* p_PARAMETERS,NotificationServer* notif){
-			this->p_PARAMETERS=p_PARAMETERS;
-			this->Notification=notif;
-			
-			if (ma_context_init(NULL, 0, NULL, &(this->miniaudioContext)) != MA_SUCCESS) {
-				printf("Failed to initialize context.\n");
-				exit(-1);
-			}
-			this->updateAudioDevices();
-			
-			//see https://github.com/mackron/miniaudio/discussions/1084
-			//see https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/low-latency-audio
-			this->audioDeviceConfig = ma_device_config_init(ma_device_type_playback);
-			this->audioDeviceConfig.playback.format   = ma_format_f32;
-			this->audioDeviceConfig.playback.channels = 1;
-			this->audioDeviceConfig.sampleRate        = 0;//48000;
-			this->audioDeviceConfig.dataCallback      = this->audio_data_callback;
-			this->audioDeviceConfig.noFixedSizedCallback=true;
-			this->audioDeviceConfig.periodSizeInFrames = 512;
-			this->audioDeviceConfig.wasapi.noAutoConvertSRC = true;
-			this->audioDeviceConfig.pUserData         = this;
-
-			if (ma_device_init(NULL, &this->audioDeviceConfig, &(this->audioDevice)) != MA_SUCCESS) {
-				printf("Failed to open playback device.\n");
-				exit(-1);
-			}
-
-			printf("Device Name: %s\n", this->audioDevice.playback.name);
-			
-			if (ma_device_start(&(this->audioDevice)) != MA_SUCCESS) {
-				printf("Failed to start playback device.\n");
-				ma_device_uninit(&(this->audioDevice));
-				exit(-1);
-			}
-			
-			this->phoneLineDeviceConfig = ma_device_config_init(ma_device_type_duplex);
-			this->phoneLineDeviceConfig.playback.format   = ma_format_f32;
-			this->phoneLineDeviceConfig.playback.channels = 1;
-			this->phoneLineDeviceConfig.capture.format   = ma_format_f32;
-			this->phoneLineDeviceConfig.capture.channels = 1;
-			this->phoneLineDeviceConfig.sampleRate        = 0;
-			this->phoneLineDeviceConfig.dataCallback      = this->phone_line_data_callback;
-			//this->phoneLineDeviceConfig.noFixedSizedCallback=true;//don't play nice with ma_share_mode_exclusive if the audio thread skip samples (for wasapi)
-			this->phoneLineDeviceConfig.periodSizeInFrames = 128;
-			this->phoneLineDeviceConfig.wasapi.noAutoConvertSRC = true;
-			this->phoneLineDeviceConfig.performanceProfile = ma_performance_profile_low_latency;//make audio thread prioritized to avoid dropping frames
-			this->phoneLineDeviceConfig.wasapi.usage = ma_wasapi_usage_pro_audio;
-			//this->phoneLineDeviceConfig.playback.shareMode = ma_share_mode_exclusive;//make playback device exclusive to avoid interferences with other programs /-> disabled because miniaudio could have desync issues at the moment
-			this->phoneLineDeviceConfig.pUserData         = this;
-			
-		}
-		~AudioIO(){
-			if (ma_device_get_state(&(this->audioDevice))!=ma_device_state_uninitialized) ma_device_uninit(&(this->audioDevice));//uninit audio before stoping -> don't read deleted buffer
-			
-			//wait emulator response
-			while (this->p_PARAMETERS->p_gState->minitelOn.load(std::memory_order_relaxed)){
-				if (pCLKs!=NULL) pCLKs->requestSamples(512,512);//don't wait that a timout occur in clocks.h ->speed up shutdown
-			}
-			
-			ma_context_uninit(&(this->miniaudioContext));
+		AudioIO(){
+			this->switchToDefault();
 		}
 		
-		void updateAudioDevices(){
-			this->result=ma_context_get_devices(&(this->miniaudioContext), &(this->pPlaybackDeviceInfos), &(this->playbackDeviceCount), &(this->pCaptureDeviceInfos), &(this->captureDeviceCount));
-			if ( this->result!= MA_SUCCESS) {
-				printf("Failed to retrieve device information.\n");
-			}
+		void setClock(Clocks* clk){
+			this->pCLKs=clk;
+			this->pCLKs->setAudioSampleRate(this->audioDevice.sampleRate);
+			printf("Sync emulator to default audio output @%iHz\n",this->audioDevice.sampleRate);
 		}
 		
-		void initPhoneLine(){
-			if (ma_device_get_state(&(this->audioDevice))!=ma_device_state_uninitialized) ma_device_uninit(&(this->audioDevice));
-			
-			this->updateAudioDevices();
-			this->phoneLineDeviceConfig.capture.pDeviceID=NULL;
-			this->phoneLineDeviceConfig.playback.pDeviceID=NULL;
-			for (ma_uint32 iDevice = 0; iDevice < this->captureDeviceCount; ++iDevice) {
-				if (ma_device_id_equal(&(this->p_PARAMETERS->io.modem.audio.captureDeviceId),&(this->pCaptureDeviceInfos[iDevice].id))){
-					this->phoneLineDeviceConfig.capture.pDeviceID=&(this->p_PARAMETERS->io.modem.audio.captureDeviceId);
-					break;
-				}
-			}
-			for (ma_uint32 iDevice = 0; iDevice < this->playbackDeviceCount; ++iDevice) {
-				if (ma_device_id_equal(&(this->p_PARAMETERS->io.modem.audio.playbackDeviceId),&(this->pPlaybackDeviceInfos[iDevice].id))){
-					this->phoneLineDeviceConfig.playback.pDeviceID=&(this->p_PARAMETERS->io.modem.audio.playbackDeviceId);
-					break;
-				}
-			}
-			if (this->phoneLineDeviceConfig.capture.pDeviceID==NULL){
-				constexpr static char msg[]="Entrée audio non spécifiée.";
-				this->Notification->notify(msg,ImVec4(1,0.5,0,1));
-			}
-			if (this->phoneLineDeviceConfig.playback.pDeviceID==NULL){
-				constexpr static char msg[]="Sortie audio non spécifiée.";
-				this->Notification->notify(msg,ImVec4(1,0.5,0,1));
-			}
-			if (ma_device_init(NULL, &(this->phoneLineDeviceConfig), &(this->audioDevice)) != MA_SUCCESS) {
-				constexpr static char msg[]="Erreur lors de l'initialisation du thread audio.";
-				this->Notification->notify(msg,ImVec4(1,0,0,1));
-				this->uninitPhoneLine();
-				return;
-			}
-			if (ma_device_start(&(this->audioDevice)) != MA_SUCCESS) {
-				constexpr static char msg[]="Erreur lors de l'activation du thread audio.";
-				this->Notification->notify(msg,ImVec4(1,0,0,1));
-				this->uninitPhoneLine();
-				return;
-			}
-			this->phoneOutput=true;
-			if (this->pCLKs!=NULL) this->pCLKs->setAudioSampleRate(this->audioDevice.sampleRate);
-			printf("Sync emulator to phone line sample rate @%iHz\n",this->audioDevice.sampleRate);
-		}
-		void uninitPhoneLine(){
-			this->phoneOutput=false;
-			if (ma_device_get_state(&(this->audioDevice))!=ma_device_state_uninitialized) ma_device_uninit(&(this->audioDevice));
-			
-			if (ma_device_init(NULL, &this->audioDeviceConfig, &(this->audioDevice)) != MA_SUCCESS) {
-				printf("Failed to open playback device.\n");
-				exit(-1);
-			}
-			if (ma_device_start(&(this->audioDevice)) != MA_SUCCESS) {
-				printf("Failed to start playback device.\n");
-				ma_device_uninit(&(this->audioDevice));
-				exit(-1);
-			}
-			if (this->pCLKs!=NULL) this->pCLKs->setAudioSampleRate(this->audioDevice.sampleRate);
-			printf("Sync emulator to audio sample rate @%iHz\n",this->audioDevice.sampleRate);
+		void resetAudioThread(){
+			if (this->RTCSelected) getNotificationServer()->notify("La sortie audio n'a pas répondu à temps.\nDésactivation forcée de l'interface audio.",ImVec4(1,0,0,1));
+			this->switchToDefault();
 		}
 		
-		void IOSelectionWidget(){
-			ssize_t captureDeviceIndex=-1;
-			for (ma_uint32 iDevice = 0; iDevice < this->captureDeviceCount; ++iDevice) {
-				if (ma_device_id_equal(&(this->p_PARAMETERS->io.modem.audio.captureDeviceId),&(this->pCaptureDeviceInfos[iDevice].id))){
-					this->p_PARAMETERS->io.modem.audio.captureDeviceId=this->pCaptureDeviceInfos[iDevice].id;
-					captureDeviceIndex=iDevice;
-					break;
+		void checkRTCState(){
+			if (this->RTCSelected){
+				if (!this->RTCAudio.isActive()){
+					this->switchToDefault();
 				}
 			}
-			
-			ssize_t playbackDeviceIndex=-1;
-			for (ma_uint32 iDevice = 0; iDevice < this->playbackDeviceCount; ++iDevice) {
-				if (ma_device_id_equal(&(this->p_PARAMETERS->io.modem.audio.playbackDeviceId),&(this->pPlaybackDeviceInfos[iDevice].id))){
-					this->p_PARAMETERS->io.modem.audio.playbackDeviceId=this->pPlaybackDeviceInfos[iDevice].id;
-					playbackDeviceIndex=iDevice;
-					break;
+			else{
+				if (this->RTCAudio.isActive()){
+					this->switchToRTC();
 				}
 			}
-			
-			bool audioPhoneLineUsed=(ma_device_get_state(&(this->audioDevice))!=ma_device_state_uninitialized)&&this->phoneOutput;
-			if (audioPhoneLineUsed) ImGui::BeginDisabled();
-				ImGui::Text("Entrée audio:");
-				ImGui::Indent();
-				bool ret=ImGui::BeginCombo("##phone_line_input", captureDeviceIndex<0?"":this->pCaptureDeviceInfos[captureDeviceIndex].name,0);
-				if (ImGui::IsItemActivated()) this->updateAudioDevices();
-				if (ret){
-					for (ma_uint32 iDevice = 0; iDevice < this->captureDeviceCount; ++iDevice) {
-						if (ImGui::Selectable( this->pCaptureDeviceInfos[iDevice].name)){
-							this->p_PARAMETERS->io.modem.audio.captureDeviceId=this->pCaptureDeviceInfos[iDevice].id;
-							this->updateAudioDevices();
-						}
-					}
-					ImGui::EndCombo();
-				}
-				ImGui::Unindent();
-				
-				ImGui::Text("Sortie audio:");
-				ImGui::Indent();
-				ret=ImGui::BeginCombo("##phone_line_output", playbackDeviceIndex<0?"":this->pPlaybackDeviceInfos[playbackDeviceIndex].name,0);
-				if (ImGui::IsItemActivated()) this->updateAudioDevices();
-				if (ret){
-					for (ma_uint32 iDevice = 0; iDevice < this->playbackDeviceCount; ++iDevice) {
-						if (ImGui::Selectable( this->pPlaybackDeviceInfos[iDevice].name)){
-							this->p_PARAMETERS->io.modem.audio.playbackDeviceId=this->pPlaybackDeviceInfos[iDevice].id;
-							this->updateAudioDevices();
-						}
-					}
-					ImGui::EndCombo();
-				}
-				ImGui::Unindent();
-			if (audioPhoneLineUsed) ImGui::EndDisabled();
 		}
 		
 		void BufferWidget(){
 			unsigned long maxSamples=0;
-			if (ma_device_get_state(&(this->audioDevice))==ma_device_state_started&&!this->phoneOutput){
+			if (ma_device_get_state(&(this->audioDevice))==ma_device_state_started&&!this->RTCSelected){
 				ImGui::Text("Tampon audio (échantillons restants après lecture):");
-				if (this->ab!=NULL) maxSamples=this->ab->bufferLength;
+				maxSamples=this->defaultAudio.getBufferLength();
 			}
-			if (ma_device_get_state(&(this->audioDevice))==ma_device_state_started&&this->phoneOutput){
+			if (ma_device_get_state(&(this->audioDevice))==ma_device_state_started&&this->RTCSelected){
 				ImGui::Text("Tampon ligne télphonique (échantillons restants après lecture):");
-				if (this->plb!=NULL) maxSamples=this->plb->bufferLength;
+				maxSamples=this->RTCAudio.getBufferLength();
 			}
 			ImGui::PlotLines("##audio_buffer", this->samplesRemaining, sizeof(this->samplesRemaining)/sizeof(this->samplesRemaining[0]),0,NULL,0,(float)maxSamples, ImVec2(-1, 80.0f));
 		}
+		
 	private:
-		static void audio_data_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount){//playback
-			AudioIO* AIO=(AudioIO*)pDevice->pUserData;
-			
-			if (AIO->ab!=NULL){
-				AIO->samplesRemaining[AIO->samplesRemainingIndex++]=(float)AIO->ab->AudioOut((float*)pOutput,frameCount);
-			
-				if (AIO->pCLKs!=NULL){
-					AIO->pCLKs->requestSamples(frameCount,AIO->ab->bufferLength);
+		Clocks* pCLKs=NULL;
+		ma_device audioDevice;
+		
+		bool RTCSelected=false;
+		
+		float samplesRemaining[UCHAR_MAX];
+		unsigned char samplesRemainingIndex;
+		
+		void switchToDefault(){
+			this->RTCAudio.uninitDevice();
+			this->defaultAudio.initDevice(this,this->default_audio_thread_callback);
+			if (this->pCLKs!=NULL){
+				this->pCLKs->setAudioSampleRate(this->audioDevice.sampleRate);
+				printf("Sync emulator to default audio output @%iHz\n",this->audioDevice.sampleRate);
+			}
+			this->RTCSelected=false;
+		}
+		
+		void switchToRTC(){
+			this->defaultAudio.uninitDevice();
+			if (this->RTCAudio.initDevice(this,this->rtc_audio_thread_callback)){
+				if (this->pCLKs!=NULL){
+					this->pCLKs->setAudioSampleRate(this->audioDevice.sampleRate);
+					printf("Sync emulator to RTC audio IO @%iHz\n",this->audioDevice.sampleRate);
 				}
 			}
+			else this->switchToDefault();
+			this->RTCSelected=true;
 		}
-		static void phone_line_data_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount){//duplex
+		
+		static void default_audio_thread_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount){//playback
 			AudioIO* AIO=(AudioIO*)pDevice->pUserData;
 			
-			if (AIO->plb!=NULL){
-				AIO->samplesRemaining[AIO->samplesRemainingIndex++]=(float)AIO->plb->AudioIO((float*)pInput,(float*)pOutput,frameCount);
+			AIO->samplesRemaining[AIO->samplesRemainingIndex++]=(float)AIO->defaultAudio.AudioIO((float*)pInput,(float*)pOutput,frameCount);
 			
-				if (AIO->pCLKs!=NULL){
-					AIO->pCLKs->requestSamples(frameCount,AIO->plb->bufferLength);
-				}
+			if (AIO->pCLKs!=NULL){
+				AIO->pCLKs->requestSamples(frameCount,AIO->defaultAudio.getBufferLength());
+			}
+		}
+		
+		static void rtc_audio_thread_callback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount){//duplex
+			AudioIO* AIO=(AudioIO*)pDevice->pUserData;
+			
+			AIO->samplesRemaining[AIO->samplesRemainingIndex++]=(float)AIO->RTCAudio.AudioIO((float*)pInput,(float*)pOutput,frameCount);
+			
+			if (AIO->pCLKs!=NULL){
+				AIO->pCLKs->requestSamples(frameCount,AIO->RTCAudio.getBufferLength());
 			}
 		}
 };

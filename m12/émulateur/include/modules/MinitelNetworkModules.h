@@ -257,9 +257,6 @@ class PrinterModule: public SimplifiedMinitelNetworkAppPrinter{
 		~PrinterModule(){
 			if (this->last_print!=NULL) free(this->last_print);
 		}
-		void setNotificationServer(NotificationServer* notif){
-			this->p_notif=notif;
-		}
 		void window(){
 				char* data=this->printedData.exchange(NULL,std::memory_order_relaxed);
 				if (data!=NULL){
@@ -281,7 +278,7 @@ class PrinterModule: public SimplifiedMinitelNetworkAppPrinter{
 				int w_size=ImGui::CalcTextSize(this->last_print).x;
 				if(ImGui::Button(btxt,ImVec2(w_size>min_size?w_size:min_size,0))){
 					glfwSetClipboardString(NULL,this->last_print);
-					if (this->p_notif!=NULL) this->p_notif->notify("Texte copié dans le presse-papier",ImVec4(0,1,1,1));
+					getNotificationServer()->notify("Texte copié dans le presse-papier",ImVec4(0,1,1,1));
 				}
 				ImGui::End();
 		}
@@ -333,7 +330,6 @@ class PrinterModule: public SimplifiedMinitelNetworkAppPrinter{
 			cJSON_AddBoolToObject(config,"fr",this->fr.load(std::memory_order_relaxed));
 		}
 	private:
-		NotificationServer* p_notif=NULL;
 		char* last_print=NULL;
 		bool show=false;
 };

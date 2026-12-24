@@ -78,4 +78,9 @@ class NotificationServer{
 			return show;
 		}
 };
+
+NotificationServer* getNotificationServer(){
+	static NotificationServer NS;
+	return &NS;
+}
 #endif

@@ -14,7 +14,6 @@
 #include "circuit/BuzzerFilter.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/PhoneLineWirring.h"
-#include "circuit/PhoneLineBuffer.h"
 
 #include "circuit/debug/IOLogger.h"
 #include "circuit/debug/dbg_80C32.h"
@@ -46,7 +45,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	CRTBuffer crtb;
 	
 	PhoneLineWire phoneLine;
-	PhoneLineBuffer plb(1024);
 	AudioBuffer ab(1024);
 	BuzzerFilter bzf(3000);
 	SpeakerFilter spkf;
@@ -54,8 +52,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	SimplifiedMinitelNetwork smn;
 	RTCNetwork rtcn;
 	
-	RTCServiceAudio rtcsa(std::vector<unsigned char>{0,0,0,0});
-	rtcn.subscribeService((RTCService*)&rtcsa);
 	/*RTCServiceMessage rtcm;
 	rtcn.subscribeService((RTCService*)&rtcm);*/
 	
@@ -287,12 +283,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	phoneLine.subscribeWireLine([&rtcn,&kb](unsigned short d){rtcn.phoneLineChangeIn(d);kb.phoneLineChangeIn(d);});
 	phoneLine.subscribeWireModem([&modem](unsigned short d){modem.RA2ChangeIn(d);});
 	
-	rtcsa.subscribeIOState([p_mb_video](bool b){
-		thread_message ms_p_notif;
-		ms_p_notif.cmd=b?AUDIO_PHONE_LINE_ON:AUDIO_PHONE_LINE_OFF;
-		p_mb_video->send(&ms_p_notif);
-	});
-	
 	//debug
 	
 #ifdef M12_DEBUG_TS9347
@@ -329,7 +319,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&rtcsa,&smn](){
+	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -376,11 +366,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					//pause_emu=false;
 					CLKs.setPause(false);
 					break;
-				case AUDIO_PHONE_LINE_CALL:
-					rtcn.requestPhoneLine((RTCService*)&rtcsa);
-					break;
 				case SPECIAL:
-					//rtcn.requestPhoneLine((RTCService*)&rtcsa);
 					break;
 				case EMU_SHUTDOWN:
 					CLKs.setStop(true);
@@ -390,6 +376,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					break;
 				case RTC_NETWORK_MODULE:
 					rtcn.subscribeService((RTCService*)(ms.p));
+					break;
+				case RTC_NETWORK_CALL:
+					rtcn.requestPhoneLine((RTCService*)(ms.p));
 					break;
 				default:
 					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
@@ -420,7 +409,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	CLKs.subscribe9600Hz(CLKTick9600);
 	
-	auto CLKAudio=[&ab,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine,&plb,&rtcsa](unsigned long sr){//audio processing callback
+	auto CLKAudio=[&ab,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
 		//reconfigure the circuit if the samemple rate change
 		static unsigned long srp=0;
 		if (sr!=srp){
@@ -431,7 +420,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		
 		//generate the samples
 		modem.generateTxInSample(sr);
-		rtcsa.setServiceSample(plb.AudioEmulatorIn());
 		kb.generatePhoneLineSample(sr);
 		kb.generateRingtoneSample(sr);
 		rtcn.generatePhoneLineSample(sr);
@@ -447,7 +435,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		
 		//process the samples + generate channel specific samples
 		ab.AudioIn(spkf.filter(kb.getSpeakerSample()+kb.getHandsetSample())+bzf.filter(modem.getBuzzerSample(sr)));//TODO: separate volume for handset and speaker / don't hardcode volume for handset when not taken
-		plb.AudioEmulatorOut(rtcsa.getServiceSample());
 		modem.processRxInSample(sr);
 	};
 	CLKs.subscribeAudioSample(std::cref(CLKAudio));
@@ -521,10 +508,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	ms.p=(void*)&ab;
 	ms.cmd=AUDIO_BUFFER;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&plb;
-	ms.cmd=PHONE_LINE_BUFFER;
 	p_mb_video->send(&ms);
 	
 	

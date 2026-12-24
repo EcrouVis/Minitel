@@ -12,7 +12,6 @@
 #include "circuit/AudioBuffer.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/BuzzerFilter.h"
-#include "circuit/PhoneLineBuffer.h"
 #include "circuit/TS7514.h"
 #include "circuit/DIN5/MinitelNetwork.h"
 #include "modules/MinitelNetworkModules.h"
@@ -92,6 +91,10 @@ class M12Window{
 			
 			ms.cmd=RTC_NETWORK_MODULE;
 			ms.p=(void*)&(this->RTCHacker);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=RTC_NETWORK_MODULE;
+			ms.p=(void*)&(this->Audio.RTCAudio);
 			this->p_mb_circuit->send(&ms);
 			
 			bool fullscreen=false;
@@ -198,7 +201,7 @@ class M12Window{
 					if (e!=NULL){
 						printf("Error while parsing config.json before: %s\n",e);
 						constexpr char msg[]="config.json est malformé, chargement des parmètres par défaut";
-						this->Notification.notify(msg,ImVec4(1,0,0,1));
+						getNotificationServer()->notify(msg,ImVec4(1,0,0,1));
 					}
 				}
 				else{
@@ -248,39 +251,9 @@ class M12Window{
 					
 					//Audio interface
 					subconfig3=cJSON_GetObjectItemCaseSensitive(subconfig2,"Audio interface");
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig3,"capture device id");
-					if (cJSON_IsString(c_param)){
-						size_t sdid;
-						unsigned char* did=Base64Decode(c_param->valuestring,&sdid);
-						memcpy(&(this->PARAMETERS.io.modem.audio.captureDeviceId),did,sdid>sizeof(this->PARAMETERS.io.modem.audio.captureDeviceId)?sizeof(this->PARAMETERS.io.modem.audio.captureDeviceId):sdid);
-						free(did);
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig3,"playback device id");
-					if (cJSON_IsString(c_param)){
-						size_t sdid;
-						unsigned char* did=Base64Decode(c_param->valuestring,&sdid);
-						memcpy(&(this->PARAMETERS.io.modem.audio.playbackDeviceId),did,sdid>sizeof(this->PARAMETERS.io.modem.audio.playbackDeviceId)?sizeof(this->PARAMETERS.io.modem.audio.playbackDeviceId):sdid);
-						free(did);
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig3,"capture gain");
-					if (cJSON_IsNumber(c_param)) this->PARAMETERS.io.modem.audio.volume_in_db=c_param->valuedouble;
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig3,"playback gain");
-					if (cJSON_IsNumber(c_param)) this->PARAMETERS.io.modem.audio.volume_out_db=c_param->valuedouble;
+					this->Audio.RTCAudio.importConfig(subconfig3);
 					
-					
-					//Buzzer
-					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Buzzer");
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"notification");
-					if (cJSON_IsBool(c_param)){
-						this->PARAMETERS.io.buzzer.notify=cJSON_IsTrue(c_param);
-					}
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"volume");
-					if (cJSON_IsNumber(c_param)) this->PARAMETERS.io.buzzer.volume=c_param->valuedouble;
-					
-					//Speaker
-					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Speaker");
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"volume");
-					if (cJSON_IsNumber(c_param)) this->PARAMETERS.io.speaker.volume=c_param->valuedouble;
+					this->Audio.defaultAudio.importConfig(subconfig);
 					
 					//CRT
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"CRT");
@@ -399,17 +372,11 @@ class M12Window{
 			this->CRTOut.Init();
 			
 			constexpr char msg[]="Appuyez sur F1 pour faire apparaitre le menu";
-			this->Notification.notify(msg,ImVec4(0,1,1,1));
+			getNotificationServer()->notify(msg,ImVec4(0,1,1,1));
 			
 			this->keyboardIndicator.Init();
 			
-			this->Printer.setNotificationServer(&(this->Notification));
-			
 			this->p_UpdateChecker=new UpdateChecker(p_mb_video,&(this->PARAMETERS));
-			
-			//audio
-			
-			this->AIO=new AudioIO(&(this->PARAMETERS),&(this->Notification));
 		}
 		~M12Window(){
 			
@@ -459,29 +426,10 @@ class M12Window{
 				if (JSONSubconfig2!=NULL){
 					JSONSubconfig3=cJSON_AddObjectToObject(JSONSubconfig2,"Audio interface");
 					if (JSONSubconfig3!=NULL){
-						size_t sdid=sizeof(this->PARAMETERS.io.modem.audio.captureDeviceId);
-						while (sdid>1&&((unsigned char*)&(this->PARAMETERS.io.modem.audio.captureDeviceId))[sdid-1]==0) sdid--;
-						char* did=Base64Encode((unsigned char*)&(this->PARAMETERS.io.modem.audio.captureDeviceId),sdid);
-						cJSON_AddStringToObject(JSONSubconfig3,"capture device id",did);
-						free(did);
-						sdid=sizeof(this->PARAMETERS.io.modem.audio.playbackDeviceId);
-						while (sdid>1&&((unsigned char*)&(this->PARAMETERS.io.modem.audio.playbackDeviceId))[sdid-1]==0) sdid--;
-						did=Base64Encode((unsigned char*)&(this->PARAMETERS.io.modem.audio.playbackDeviceId),sdid);
-						cJSON_AddStringToObject(JSONSubconfig3,"playback device id",did);
-						free(did);
-						cJSON_AddNumberToObject(JSONSubconfig3,"capture gain",this->PARAMETERS.io.modem.audio.volume_in_db);
-						cJSON_AddNumberToObject(JSONSubconfig3,"playback gain",this->PARAMETERS.io.modem.audio.volume_out_db);
+						this->Audio.RTCAudio.exportConfig(JSONSubconfig3);
 					}
 				}
-				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Buzzer");
-				if (JSONSubconfig2!=NULL){
-					cJSON_AddBoolToObject(JSONSubconfig2,"notification",this->PARAMETERS.io.buzzer.notify);
-					cJSON_AddNumberToObject(JSONSubconfig2,"volume",this->PARAMETERS.io.buzzer.volume);
-				}
-				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Speaker");
-				if (JSONSubconfig2!=NULL){
-					cJSON_AddNumberToObject(JSONSubconfig2,"volume",this->PARAMETERS.io.speaker.volume);
-				}
+				this->Audio.defaultAudio.exportConfig(JSONSubconfig1);
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"CRT");
 				if (JSONSubconfig2!=NULL){
 					this->CRTOut.exportConfig(JSONSubconfig2);
@@ -514,8 +462,6 @@ class M12Window{
 			this->p_mb_circuit->send(&ms);
 			this->PARAMETERS.p_gState->stepByStep.store(false,std::memory_order_relaxed);
 			
-			delete this->AIO;
-			
 			//past this point we do not interact with object from the emulation thread, they may not exist anymore
 			//shutdown emulator
 			ms.cmd=EMU_SHUTDOWN;//if there is samples to proceed, the emulation thread continue and exit, else it timeout then exit
@@ -540,6 +486,8 @@ class M12Window{
 			//check messages
 			while (!glfwWindowShouldClose(this->window))
 			{
+				this->Audio.checkRTCState();
+				
 				thread_message ms;
 				while (this->p_mb_video->receive(&ms)){
 					switch(ms.cmd){
@@ -582,20 +530,13 @@ class M12Window{
 							this->CRTOut.setBuffer((CRTBuffer*)ms.p);
 							break;
 						case AUDIO_BUFFER:
-							this->AIO->ab=(AudioBuffer*)ms.p;
+							this->Audio.defaultAudio.setAudioBuffer((AudioBuffer*)ms.p);
 							break;
 						case SPEAKER_FILTER:
-							this->AIO->spkf=(SpeakerFilter*)ms.p;
-							this->AIO->spkf->setVolumeLog(this->PARAMETERS.io.speaker.volume);
+							this->Audio.defaultAudio.setSpeakerFilter((SpeakerFilter*)ms.p);
 							break;
 						case BUZZER_FILTER:
-							this->AIO->bzf=(BuzzerFilter*)ms.p;
-							this->AIO->bzf->setVolumeLog(this->PARAMETERS.io.buzzer.volume);
-							break;
-						case PHONE_LINE_BUFFER:
-							this->AIO->plb=(PhoneLineBuffer*)ms.p;
-							this->AIO->plb->setVolumeOutdB(this->PARAMETERS.io.modem.audio.volume_out_db);
-							this->AIO->plb->setVolumeIndB(this->PARAMETERS.io.modem.audio.volume_in_db);
+							this->Audio.defaultAudio.setBuzzerFilter((BuzzerFilter*)ms.p);
 							break;
 						case UC:
 						{
@@ -651,24 +592,21 @@ class M12Window{
 							this->keyboardInput.setKeyboard((Keyboard*)ms.p);
 							break;
 						case NOTIFICATION_BUZZER:
-						{
-							constexpr char msg[]="<Buzzer>";
-							if (this->PARAMETERS.io.buzzer.notify) this->Notification.notify(msg,ImVec4(1,0.5,0,1));
+							this->Audio.defaultAudio.buzzerSignal();
 							break;
-						}
 						case NOTIFICATION_REBOOT:
 						{
 							constexpr char msg[]="Redémarrage du minitel";
-							this->Notification.notify(msg,ImVec4(0,1,1,1));
+							getNotificationServer()->notify(msg,ImVec4(0,1,1,1));
 							break;
 						}
-						case NOTIFICATION_RED:this->Notification.notify((const char*)ms.p,ImVec4(1,0,0,1));free(ms.p);break;
-						case NOTIFICATION_GREEN:this->Notification.notify((const char*)ms.p,ImVec4(0,1,0,1));free(ms.p);break;
-						case NOTIFICATION_BLUE:this->Notification.notify((const char*)ms.p,ImVec4(0,0,1,1));free(ms.p);break;
-						case NOTIFICATION_ORANGE:this->Notification.notify((const char*)ms.p,ImVec4(1,0.5,0,1));free(ms.p);break;
-						case NOTIFICATION_YELLOW:this->Notification.notify((const char*)ms.p,ImVec4(1,1,0,1));free(ms.p);break;
-						case NOTIFICATION_CYAN:this->Notification.notify((const char*)ms.p,ImVec4(0,1,1,1));free(ms.p);break;
-						case NOTIFICATION_PURPLE:this->Notification.notify((const char*)ms.p,ImVec4(1,0,1,1));free(ms.p);break;
+						case NOTIFICATION_RED:getNotificationServer()->notify((const char*)ms.p,ImVec4(1,0,0,1));free(ms.p);break;
+						case NOTIFICATION_GREEN:getNotificationServer()->notify((const char*)ms.p,ImVec4(0,1,0,1));free(ms.p);break;
+						case NOTIFICATION_BLUE:getNotificationServer()->notify((const char*)ms.p,ImVec4(0,0,1,1));free(ms.p);break;
+						case NOTIFICATION_ORANGE:getNotificationServer()->notify((const char*)ms.p,ImVec4(1,0.5,0,1));free(ms.p);break;
+						case NOTIFICATION_YELLOW:getNotificationServer()->notify((const char*)ms.p,ImVec4(1,1,0,1));free(ms.p);break;
+						case NOTIFICATION_CYAN:getNotificationServer()->notify((const char*)ms.p,ImVec4(0,1,1,1));free(ms.p);break;
+						case NOTIFICATION_PURPLE:getNotificationServer()->notify((const char*)ms.p,ImVec4(1,0,1,1));free(ms.p);break;
 						case MODEM:
 							this->PARAMETERS.debug.mreg.RPROG=&(((TS7514*)ms.p)->REG[((TS7514*)ms.p)->RPROG]);
 							this->PARAMETERS.debug.mreg.RDTMF=&(((TS7514*)ms.p)->REG[((TS7514*)ms.p)->RDTMF]);
@@ -680,15 +618,7 @@ class M12Window{
 							this->PARAMETERS.debug.mreg.RPRX=&(((TS7514*)ms.p)->REG[((TS7514*)ms.p)->RPRX]);
 							break;
 						case CLOCK:
-							this->AIO->pCLKs=(Clocks*)ms.p;
-							this->AIO->pCLKs->setAudioSampleRate(this->AIO->audioDevice.sampleRate);
-							printf("Sync emulator to audio sample rate @%iHz\n",this->AIO->audioDevice.sampleRate);
-							break;
-						case AUDIO_PHONE_LINE_ON:
-							this->AIO->initPhoneLine();
-							break;
-						case AUDIO_PHONE_LINE_OFF:
-							this->AIO->uninitPhoneLine();
+							this->Audio.setClock((Clocks*)ms.p);
 							break;
 						case EMULATOR_READY:
 							{
@@ -710,10 +640,7 @@ class M12Window{
 							}
 							break;
 						case CLOCK_UNRESPONSIVE:
-							this->AIO->uninitPhoneLine();
-							if (this->AIO->phoneOutput){
-								this->Notification.notify("La sortie audio n'a pas répondu à temps.\nDésactivation forcée de l'interface audio.",ImVec4(1,0,0,1));
-							}
+							this->Audio.resetAudioThread();
 							break;
 						default:
 							fprintf(stdout,"unknown cmd %i\n",ms.cmd);
@@ -736,7 +663,6 @@ class M12Window{
 		ThemeNameInput THMNI=ThemeNameInput(THEME_PATH);
 		TranslationTableSelector TTS=TranslationTableSelector(KEYBOARD_PATH);
 		TranslationTableNameInput  TTNI=TranslationTableNameInput(KEYBOARD_PATH);
-		NotificationServer Notification;
 		CRTModule CRTOut;
 		KeyboardIndicator keyboardIndicator;
 		KeyboardInput keyboardInput;
@@ -744,7 +670,7 @@ class M12Window{
 		Mailbox* p_mb_video;
 		UpdateChecker* p_UpdateChecker;
 		
-		AudioIO* AIO=NULL;
+		AudioIO Audio;
 		
 		cJSON* JSONConfig=NULL;
 		
@@ -767,6 +693,7 @@ class M12Window{
 			ImGui::NewFrame();
 			ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);//disable ImGui shortcut that could interfer
 			ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);
+			ImGui::Shortcut(ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);
 			ImGui::ShowDemoWindow(NULL);
 			this->Printer.window();
 			if (this->PARAMETERS.imgui.show_menu) this->mainMenuWindow();
@@ -777,7 +704,7 @@ class M12Window{
 			if (this->PARAMETERS.debug.vram.mem!=NULL&&this->PARAMETERS.debug.vram.show) memoryWindow("VRAM",&(this->PARAMETERS.debug.vram));
 			if (this->PARAMETERS.debug.vreg.STATUS!=NULL&&this->PARAMETERS.debug.vreg.show) regTS9347Window(&(this->PARAMETERS.debug.vreg));
 			if (this->PARAMETERS.debug.mreg.RPROG!=NULL&&this->PARAMETERS.debug.mreg.show) regTS7514Window(&(this->PARAMETERS.debug.mreg));
-			this->Notification.notification_window();
+			getNotificationServer()->notification_window();
 			if ((!this->PARAMETERS.io.keyboard.auto_hide_indicator)||this->keyboardIndicator.isSignaling()) this->keyboardIndicator.window();
 			if (this->PARAMETERS.io.keyboard.show_teletel_keys){
 				ImGui::SetNextWindowPos(this->PARAMETERS.io.keyboard.teletel_keys_window_pos, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
@@ -977,30 +904,11 @@ class M12Window{
 					
 					ImGui::SeparatorText("Modem");
 					
-					if (ImGui::TreeNode("Interface audio")){
-						ImGui::Text("N° de téléphone: 00 00");
-						ImGui::Text("Ou ");
-						ImGui::SameLine();
-						if (ImGui::Button("Appeler le minitel")){
-							thread_message ms;
-							ms.cmd=AUDIO_PHONE_LINE_CALL;
-							p_mb_circuit->send(&ms);
-						}
-						
-						this->AIO->IOSelectionWidget();
-						
-						ImGui::Text("Gain d'entrée:");
-						ImGui::Indent();
-						if (ImGui::SliderFloat("##phone_line_volume_in", &(this->PARAMETERS.io.modem.audio.volume_in_db), -30., 30., "%.1fdB")) this->AIO->plb->setVolumeIndB(this->PARAMETERS.io.modem.audio.volume_in_db);
-						ImGui::Unindent();
-						ImGui::Text("Gain de sortie:");
-						ImGui::Indent();
-						if (ImGui::SliderFloat("##phone_line_volume_out", &(this->PARAMETERS.io.modem.audio.volume_out_db), -30, 0, "%.1fdB")) this->AIO->plb->setVolumeOutdB(this->PARAMETERS.io.modem.audio.volume_out_db);
-						ImGui::Unindent();
-						ImGui::TextDisabled("Pour que la réception s'effectue correctement, il est peut être nécessaire de désactiver la réduction de bruit au niveau du driver.");
-						ImGui::TextDisabled("Quand cette interface est utilisée, les sons venant du buzzer et du haut-parleur sont désactivés.");
-						
-						ImGui::TreePop();
+					if (this->Audio.RTCAudio.widget()){
+						thread_message ms;
+						ms.cmd=RTC_NETWORK_CALL;
+						ms.p=(void*)&(this->Audio.RTCAudio);
+						p_mb_circuit->send(&ms);
 					}
 					
 					this->RTCMinipavi.widget();
@@ -1008,31 +916,7 @@ class M12Window{
 					this->RTCHacker.widget();
 					
 					ImGui::SeparatorText("Son");
-					if (ImGui::TreeNode("Buzzer")){
-						if (this->AIO->bzf!=NULL){
-							ImGui::Text("Volume:");
-							ImGui::Indent();
-							if (ImGui::SliderFloat("##buzzer_volume", &(this->PARAMETERS.io.buzzer.volume), 0., 100., "%.1f%%")) this->AIO->bzf->setVolumeLog(this->PARAMETERS.io.buzzer.volume);
-							ImGui::Unindent();
-						}
-						ImGui::Checkbox("Afficher une notification lorsque le minitel bip##buzzer",&(this->PARAMETERS.io.buzzer.notify));
-						ImGui::TreePop();
-					}
-					
-					if (ImGui::TreeNode("Haut-parleur")){
-						if (this->AIO->spkf!=NULL){
-							ImGui::Text("Volume:");
-							ImGui::Indent();
-							if (ImGui::SliderFloat("##speaker_volume", &(this->PARAMETERS.io.speaker.volume), 0., 100., "%.1f%%")) this->AIO->spkf->setVolumeLog(this->PARAMETERS.io.speaker.volume);
-							ImGui::Unindent();
-						}
-						ImGui::TreePop();
-					}
-					
-					if (ImGui::TreeNode("Combiné téléphonique")){
-						ImGui::TextDisabled("Le microphone n'est pas implémenté");
-						ImGui::TreePop();
-					}
+					this->Audio.defaultAudio.widget();
 					
 					ImGui::SeparatorText("Vidéo");
 					this->PARAMETERS.io.crt.display_effects=this->CRTOut.widget();
@@ -1117,7 +1001,7 @@ class M12Window{
 					
 					ImGui::SeparatorText("Statistiques");
 					ImGui::Text("Rafraichissement d'image: %.1f FPS",ImGui::GetIO().Framerate);
-					this->AIO->BufferWidget();
+					this->Audio.BufferWidget();
 					ImGui::Text("Répertoire de travail:");
 					ImGui::Indent();
 					ImGui::TextLinkOpenURL(std::filesystem::current_path().string().c_str());
@@ -1213,7 +1097,7 @@ class M12Window{
 			char* notif=(char*)malloc(sizeof(screenshot)+strlen(path.string().c_str())+1);
 			strcpy(notif,screenshot);
 			strcat(notif,path.string().c_str());
-			this->Notification.notify(notif,ImVec4(0,1,1,1));
+			getNotificationServer()->notify(notif,ImVec4(0,1,1,1));
 			free(notif);
 			
 			//free(path);
@@ -1227,7 +1111,7 @@ class M12Window{
 			//strcat(path,p2);
 			//static const char* path=DATA_PATH"/ressources/TS9347_Texture_Character_Set_Datasheet.bmp";
 			if (cs==NULL||strlen(cs)==0||!std::filesystem::is_regular_file(cs)){
-				this->Notification.notify("La texture pour l'affichage vidéo est manquante.",ImVec4(1,0,0,1));
+				getNotificationServer()->notify("La texture pour l'affichage vidéo est manquante.",ImVec4(1,0,0,1));
 				this->PARAMETERS.io.crt.error_loading_texture=true;
 				//printf("!null\n");
 			}
@@ -1236,7 +1120,7 @@ class M12Window{
 				unsigned char *data = stbi_load(cs, &width, &height, &nrChannels, 1);
 				//free(path);
 				if (data==NULL){
-					this->Notification.notify("La texture pour l'affichage vidéo n'a pas chargé correctement.",ImVec4(1,0,0,1));
+					getNotificationServer()->notify("La texture pour l'affichage vidéo n'a pas chargé correctement.",ImVec4(1,0,0,1));
 					this->PARAMETERS.io.crt.error_loading_texture=true;
 				}
 				else{

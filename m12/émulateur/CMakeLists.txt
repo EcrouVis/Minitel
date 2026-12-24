@@ -500,7 +500,6 @@ target_sources(m12
 		include/circuit/Keyboard.h
 		include/circuit/Latch.h
 		include/circuit/PhoneLine.h
-		include/circuit/PhoneLineBuffer.h
 		include/circuit/PhoneLineWirring.h
 		include/circuit/ROM_256k.h
 		include/circuit/SpeakerFilter.h

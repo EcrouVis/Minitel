@@ -90,25 +90,10 @@ struct P_Keyboard{
 	ImVec2 azerty_keys_window_pos;
 	bool auto_hide_indicator=true;
 };
-struct P_Modem_Audio{
-	ma_device_id captureDeviceId={0};
-	ma_device_id playbackDeviceId={0};
-	float volume_out_db=0.;
-	float volume_in_db=0.;
-	void* service=NULL;
-};
 struct P_Modem{
 	bool plugged=false;
 	int main_device=-1;
 	bool notify_state=true;
-	P_Modem_Audio audio;
-};
-struct P_Buzzer{
-	float volume=100.;
-	bool notify=true;
-};
-struct P_Speaker{
-	float volume=100.;
 };
 struct P_CRT{
 	bool display_effects=false;
@@ -122,8 +107,6 @@ struct P_Other{
 struct P_IO{
 	P_Keyboard keyboard;
 	P_Modem modem;
-	P_Buzzer buzzer;
-	P_Speaker speaker;
 	P_CRT crt;
 	P_Other other;
 };
