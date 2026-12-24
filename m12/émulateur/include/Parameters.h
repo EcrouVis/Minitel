@@ -90,23 +90,15 @@ struct P_Keyboard{
 	ImVec2 azerty_keys_window_pos;
 	bool auto_hide_indicator=true;
 };
-struct P_Modem{
-	bool plugged=false;
-	int main_device=-1;
-	bool notify_state=true;
-};
 struct P_CRT{
-	bool display_effects=false;
 	bool error_loading_texture=false;
 	void* ts9347=NULL;
 };
 struct P_Other{
 	std::atomic_bool* os_rtc=NULL;
-	std::atomic_bool* auto_start=NULL;
 };
 struct P_IO{
 	P_Keyboard keyboard;
-	P_Modem modem;
 	P_CRT crt;
 	P_Other other;
 };

@@ -681,6 +681,8 @@ class M12Window{
 		RTCMinipaviModule RTCMinipavi;
 		RTCHackerModule RTCHacker;
 		
+		bool transparentMainMenu=false;
+		
 		void render(){
 			int width, height;
 			glfwGetFramebufferSize(this->window, &width, &height);
@@ -784,7 +786,10 @@ class M12Window{
 			menuSize[1]*=0.8;
 			ImGui::SetNextWindowSize(menuSize, ImGuiCond_Always);
 			ImGuiWindowFlags iwf=ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove;
-			if (this->PARAMETERS.io.crt.display_effects) iwf|=ImGuiWindowFlags_NoBackground;
+			if (this->transparentMainMenu){
+				iwf|=ImGuiWindowFlags_NoBackground;
+				this->transparentMainMenu=false;
+			}
 			ImGui::Begin("Menu",&(this->PARAMETERS.imgui.show_menu),iwf);
 			if (ImGui::BeginTabBar("MenuTabBar", ImGuiTabBarFlags_None)){
 				
@@ -919,7 +924,7 @@ class M12Window{
 					this->Audio.defaultAudio.widget();
 					
 					ImGui::SeparatorText("Vidéo");
-					this->PARAMETERS.io.crt.display_effects=this->CRTOut.widget();
+					this->transparentMainMenu=this->CRTOut.widget();
 					
 					if (ImGui::TreeNode("Témoins lumineux")){
 						ImGui::Checkbox("Cacher automatiquement les lampes témoins du clavier",&(this->PARAMETERS.io.keyboard.auto_hide_indicator));
