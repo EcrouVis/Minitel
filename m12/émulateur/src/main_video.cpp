@@ -230,8 +230,7 @@ class M12Window{
 					if (cJSON_IsString(c_param)) this->TTS.Select(c_param->valuestring);
 					else this->TTS.Select("0");
 					
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"auto hide indicator");
-					if (cJSON_IsBool(c_param)) this->PARAMETERS.io.keyboard.auto_hide_indicator=cJSON_IsTrue(c_param);
+					this->keyboardIndicator.importConfig(subconfig2);
 					
 					//DIN
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"DIN");
@@ -409,7 +408,7 @@ class M12Window{
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Keyboard");
 				if (JSONSubconfig2!=NULL){
 					cJSON_AddStringToObject(JSONSubconfig2,"translation table",this->TTS.getSelected());
-					cJSON_AddBoolToObject(JSONSubconfig2,"auto hide indicator",this->PARAMETERS.io.keyboard.auto_hide_indicator);
+					this->keyboardIndicator.exportConfig(JSONSubconfig2);
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"DIN");
 				if (JSONSubconfig2!=NULL){
@@ -707,19 +706,10 @@ class M12Window{
 			if (this->PARAMETERS.debug.vreg.STATUS!=NULL&&this->PARAMETERS.debug.vreg.show) regTS9347Window(&(this->PARAMETERS.debug.vreg));
 			if (this->PARAMETERS.debug.mreg.RPROG!=NULL&&this->PARAMETERS.debug.mreg.show) regTS7514Window(&(this->PARAMETERS.debug.mreg));
 			getNotificationServer()->notification_window();
-			if ((!this->PARAMETERS.io.keyboard.auto_hide_indicator)||this->keyboardIndicator.isSignaling()) this->keyboardIndicator.window();
-			if (this->PARAMETERS.io.keyboard.show_teletel_keys){
-				ImGui::SetNextWindowPos(this->PARAMETERS.io.keyboard.teletel_keys_window_pos, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
-				this->keyboardInput.KeyboardTeletelWindow();
-			}
-			if (this->PARAMETERS.io.keyboard.show_phone_keys){
-				ImGui::SetNextWindowPos(this->PARAMETERS.io.keyboard.phone_keys_window_pos, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
-				this->keyboardInput.KeyboardPhoneWindow();
-			}
-			if (this->PARAMETERS.io.keyboard.show_azerty_keys){
-				ImGui::SetNextWindowPos(this->PARAMETERS.io.keyboard.azerty_keys_window_pos, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
-				this->keyboardInput.KeyboardAzertyWindow();
-			}
+			this->keyboardIndicator.window();
+			this->keyboardInput.KeyboardTeletelWindow();
+			this->keyboardInput.KeyboardPhoneWindow();
+			this->keyboardInput.KeyboardAzertyWindow();
 			this->menuPopup();
 			//TODO: pause emulation triggers?
 			
@@ -744,26 +734,7 @@ class M12Window{
 					this->PARAMETERS.imgui.show_menu=true;
 					ImGui::CloseCurrentPopup();
 				}
-				ImGui::SeparatorText("Clavier virtuel");
-				ImGuiIO& io=ImGui::GetIO();
-				if (ImGui::Checkbox("Touches télétel",&(this->PARAMETERS.io.keyboard.show_teletel_keys))){
-					if (this->PARAMETERS.io.keyboard.show_teletel_keys&&ImGui::IsMousePosValid()){
-						this->PARAMETERS.io.keyboard.teletel_keys_window_pos[0]=io.MousePos.x;
-						this->PARAMETERS.io.keyboard.teletel_keys_window_pos[1]=io.MousePos.y;
-					}
-				}
-				if (ImGui::Checkbox("Touches téléphoniques",&(this->PARAMETERS.io.keyboard.show_phone_keys))){
-					if (this->PARAMETERS.io.keyboard.show_phone_keys&&ImGui::IsMousePosValid()){
-						this->PARAMETERS.io.keyboard.phone_keys_window_pos[0]=io.MousePos.x;
-						this->PARAMETERS.io.keyboard.phone_keys_window_pos[1]=io.MousePos.y;
-					}
-				}
-				if (ImGui::Checkbox("Touches azerty",&(this->PARAMETERS.io.keyboard.show_azerty_keys))){
-					if (this->PARAMETERS.io.keyboard.show_azerty_keys&&ImGui::IsMousePosValid()){
-						this->PARAMETERS.io.keyboard.azerty_keys_window_pos[0]=io.MousePos.x;
-						this->PARAMETERS.io.keyboard.azerty_keys_window_pos[1]=io.MousePos.y;
-					}
-				}
+				this->keyboardInput.PopupVirtualKeyboardWidget();
 				ImGui::SeparatorText("Débuggage");
 				bool sbs=this->PARAMETERS.p_gState->stepByStep.load(std::memory_order_relaxed);
 				ImGui::Checkbox("Pauser l'exécution",&sbs);
@@ -882,25 +853,7 @@ class M12Window{
 						}
 						ImGui::TreePop();
 					}
-					if (ImGui::TreeNode("Clavier virtuel")){
-						if (ImGui::Checkbox("Afficher les touches télétel",&(this->PARAMETERS.io.keyboard.show_teletel_keys))){
-							if (this->PARAMETERS.io.keyboard.show_teletel_keys){
-								this->PARAMETERS.io.keyboard.teletel_keys_window_pos=ImGui::GetMainViewport()->GetCenter();
-							}
-						}
-						if (ImGui::Checkbox("Afficher les touches téléphoniques",&(this->PARAMETERS.io.keyboard.show_phone_keys))){
-							if (this->PARAMETERS.io.keyboard.show_phone_keys){
-								this->PARAMETERS.io.keyboard.phone_keys_window_pos=ImGui::GetMainViewport()->GetCenter();
-							}
-						}
-						if (ImGui::Checkbox("Afficher les touches azerty",&(this->PARAMETERS.io.keyboard.show_azerty_keys))){
-							if (this->PARAMETERS.io.keyboard.show_azerty_keys){
-								this->PARAMETERS.io.keyboard.azerty_keys_window_pos=ImGui::GetMainViewport()->GetCenter();
-							}
-						}
-						this->keyboardInput.PhoneHandsetWidget();
-						ImGui::TreePop();
-					}
+					this->keyboardInput.VirtualKeyboardWidget();
 					
 					this->MNWebsocket.widget();
 					
@@ -926,10 +879,7 @@ class M12Window{
 					ImGui::SeparatorText("Vidéo");
 					this->transparentMainMenu=this->CRTOut.widget();
 					
-					if (ImGui::TreeNode("Témoins lumineux")){
-						ImGui::Checkbox("Cacher automatiquement les lampes témoins du clavier",&(this->PARAMETERS.io.keyboard.auto_hide_indicator));
-						ImGui::TreePop();
-					}
+					this->keyboardIndicator.widget();
 					
 					ImGui::SeparatorText("Divers");
 					if (this->PARAMETERS.io.other.os_rtc!=NULL){

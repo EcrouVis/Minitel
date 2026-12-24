@@ -584,13 +584,12 @@ class KeyboardInput{
 		void toogleHandset(){
 			this->p_keyboard->phoneHandsetState.store(!this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed),std::memory_order_relaxed);//not thread safe (with Keyboard::Reset()) but te consequences are not a huge issue
 		}
-	
-		void PhoneHandsetWidget(){
-			bool state=this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed);
-			if(ImGui::Button(state?"Racrocher le combiné téléphonique":"Décrocher le combiné téléphonique")) this->p_keyboard->phoneHandsetState.store(!state,std::memory_order_relaxed);
-		}
 		
 		void KeyboardAzertyWindow(){
+			if (!this->showAzertyKeyboard) return;
+			
+			ImGui::SetNextWindowPos(this->azertyKeyboardPosition, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
+			
 			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
 			bool ctrl=this->getVKeyState(0x9D);
 			bool shift=this->getVKeyState(0xAF);
@@ -1075,6 +1074,10 @@ class KeyboardInput{
 		}
 		
 		void KeyboardTeletelWindow(){
+			if (!this->showTeletelKeyboard) return;
+			
+			ImGui::SetNextWindowPos(this->teletelKeyboardPosition, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
+			
 			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
 			int bl=ImGui::CalcTextSize(" ").x*10+2*ImGui::GetStyle().FramePadding.x;
 			bool ctrl=this->getVKeyState(0x9D);
@@ -1228,6 +1231,10 @@ class KeyboardInput{
 		}
 		
 		void KeyboardPhoneWindow(){
+			if (!this->showPhoneKeyboard) return;
+			
+			ImGui::SetNextWindowPos(this->phoneKeyboardPosition, ImGuiCond_Appearing, ImVec2(0.5, 0.5));
+			
 			int bs=ImGui::CalcTextSize(" ").x*5+2*ImGui::GetStyle().FramePadding.x;
 			bool shift=this->getVKeyState(0xAF);
 			bool ctrl=this->getVKeyState(0x9D);
@@ -1443,7 +1450,63 @@ class KeyboardInput{
 		void setKeyboard(Keyboard* kb){
 			this->p_keyboard=kb;
 		}
+		
+		void PopupVirtualKeyboardWidget(){
+			ImGui::SeparatorText("Clavier virtuel");
+			ImGuiIO& io=ImGui::GetIO();
+			if (ImGui::Checkbox("Touches télétel",&(this->showTeletelKeyboard))){
+				if (this->showTeletelKeyboard&&ImGui::IsMousePosValid()){
+					this->teletelKeyboardPosition[0]=io.MousePos.x;
+					this->teletelKeyboardPosition[1]=io.MousePos.y;
+				}
+			}
+			if (ImGui::Checkbox("Touches téléphoniques",&(this->showPhoneKeyboard))){
+				if (this->showPhoneKeyboard&&ImGui::IsMousePosValid()){
+					this->phoneKeyboardPosition[0]=io.MousePos.x;
+					this->phoneKeyboardPosition[1]=io.MousePos.y;
+				}
+			}
+			if (ImGui::Checkbox("Touches azerty",&(this->showAzertyKeyboard))){
+				if (this->showAzertyKeyboard&&ImGui::IsMousePosValid()){
+					this->azertyKeyboardPosition[0]=io.MousePos.x;
+					this->azertyKeyboardPosition[1]=io.MousePos.y;
+				}
+			}
+		}
+		
+		void VirtualKeyboardWidget(){
+			if (ImGui::TreeNode("Clavier virtuel")){
+				if (ImGui::Checkbox("Afficher les touches télétel",&(this->showTeletelKeyboard))){
+					if (this->showTeletelKeyboard){
+						this->teletelKeyboardPosition=ImGui::GetMainViewport()->GetCenter();
+					}
+				}
+				if (ImGui::Checkbox("Afficher les touches téléphoniques",&(this->showPhoneKeyboard))){
+					if (this->showPhoneKeyboard){
+						this->phoneKeyboardPosition=ImGui::GetMainViewport()->GetCenter();
+					}
+				}
+				if (ImGui::Checkbox("Afficher les touches azerty",&(this->showAzertyKeyboard))){
+					if (this->showAzertyKeyboard){
+						this->azertyKeyboardPosition=ImGui::GetMainViewport()->GetCenter();
+					}
+				}
+				
+				if (this->p_keyboard!=NULL){
+					bool state=this->p_keyboard->phoneHandsetState.load(std::memory_order_relaxed);
+					if(ImGui::Button(state?"Racrocher le combiné téléphonique":"Décrocher le combiné téléphonique")) this->p_keyboard->phoneHandsetState.store(!state,std::memory_order_relaxed);
+				}
+				ImGui::TreePop();
+			}
+		}
 	private:
+		bool showTeletelKeyboard=false;
+		ImVec2 teletelKeyboardPosition;
+		bool showPhoneKeyboard=false;
+		ImVec2 phoneKeyboardPosition;
+		bool showAzertyKeyboard=false;
+		ImVec2 azertyKeyboardPosition;
+	
 		
 		unsigned short translationKeyTableM[GLFW_KEY_LAST+1]={0};
 		unsigned char translationKeyTableK[GLFW_KEY_LAST+1][5]={0};

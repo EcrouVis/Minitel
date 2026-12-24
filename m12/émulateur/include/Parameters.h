@@ -77,18 +77,8 @@ struct P_ImGui{
 	int window_size[2]={640,480};
 	
 };
-struct P_Emulation{
-	int state=-1;
-};
 struct P_Keyboard{
 	bool num_lock=false;
-	bool show_teletel_keys=false;
-	ImVec2 teletel_keys_window_pos;
-	bool show_phone_keys=false;
-	ImVec2 phone_keys_window_pos;
-	bool show_azerty_keys=false;
-	ImVec2 azerty_keys_window_pos;
-	bool auto_hide_indicator=true;
 };
 struct P_CRT{
 	bool error_loading_texture=false;
@@ -145,7 +135,6 @@ struct P_Info{
 struct Parameters{
 	GlobalState* p_gState=NULL;
 	P_ImGui imgui;
-	P_Emulation emu;
 	P_IO io;
 	P_Debug debug;
 	P_Info info;

@@ -1,6 +1,7 @@
 #ifndef KEYBOARDINDICATOR_H
 #define KEYBOARDINDICATOR_H
 #include "imgui.h"
+#include "cJSON/cJSON.h"
 #include <atomic>
 #include <cmath>
 #include "circuit/Keyboard.h"
@@ -17,15 +18,14 @@ class KeyboardIndicator{
 			config.SizePixels=13;
 			this->font=io.Fonts->AddFontFromMemoryCompressedTTF(FontAwesomeIcon_compressed_data,FontAwesomeIcon_compressed_size,0,&config);
 		}
+		
 		void setKeyboard(Keyboard* kb){
 			this->p_keyboard=kb;
 		}
-		bool isSignaling(){
-			if (this->p_keyboard==NULL) return false;
-			return this->p_keyboard->LED_POWER.load(std::memory_order_acquire)!=Keyboard::LED_OFF||this->p_keyboard->LED_SPEAKER.load(std::memory_order_acquire)!=Keyboard::LED_OFF;
-		}
+		
 		void window(){
 			if (this->p_keyboard==NULL) return;
+			if (this->autoHide&&!this->isSignaling()) return;
 			
 			ImGui::SetNextWindowBgAlpha(0.50f);
 			ImVec2 pos=ImGui::GetMainViewport()->Size;
@@ -56,9 +56,29 @@ class KeyboardIndicator{
 			ImGui::PopFont();
 			ImGui::End();
 		}
+		
+		void widget(){
+			if (ImGui::TreeNode("Témoins lumineux")){
+				ImGui::Checkbox("Cacher automatiquement les lampes témoins du clavier",&(this->autoHide));
+				ImGui::TreePop();
+			}
+		}
+		
+		void importConfig(cJSON* config){
+			cJSON* c_param=cJSON_GetObjectItemCaseSensitive(config,"auto hide indicator");
+			if (cJSON_IsBool(c_param)) this->autoHide=cJSON_IsTrue(c_param);
+		}
+		
+		void exportConfig(cJSON* config){
+			cJSON_AddBoolToObject(config,"auto hide indicator",this->autoHide);
+		}
 	private:
 		ImFont* font;
 		Keyboard* p_keyboard=NULL;
+		bool autoHide=true;
 	
+		bool isSignaling(){
+			return this->p_keyboard->LED_POWER.load(std::memory_order_acquire)!=Keyboard::LED_OFF||this->p_keyboard->LED_SPEAKER.load(std::memory_order_acquire)!=Keyboard::LED_OFF;
+		}
 };
 #endif
