@@ -168,6 +168,8 @@ class DefaultAudioModule: public DefaultAudioOuput{
 };
 
 class AudioIO{
+	private:
+		ma_device audioDevice;
 	public:
 		DefaultAudioModule defaultAudio=DefaultAudioModule(&audioDevice);
 		RTCAudioModule RTCAudio=RTCAudioModule(&audioDevice,1024);
@@ -215,7 +217,6 @@ class AudioIO{
 		
 	private:
 		Clocks* pCLKs=NULL;
-		ma_device audioDevice;
 		
 		bool RTCSelected=false;
 		
