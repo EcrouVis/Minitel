@@ -192,9 +192,14 @@ class TS7514{//TODO: correct sample gains
 		}
 		
 		void CLKTickIn(){
+			if (M12_LIKELY((bool)(this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0C)||!(bool)this->ATxITimeout)) return;
 			this->resample_clk_div++;
 			if (this->resample_clk_div>=12){
 				this->resample_clk_div=0;
+				this->ATxITimeout--;
+				if (M12_UNLIKELY(!(bool)this->ATxITimeout)){//if ATxI does not change for a long time (<0.02s) disable ATxI audio processing
+					this->resetATxIFilter();
+				}
 				this->ATxIFilterUpdate();
 			}
 		}
@@ -476,78 +481,71 @@ class TS7514{//TODO: correct sample gains
 		
 		
 		void ATxIFilterUpdate(){
-			if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0C)==0x00&&(bool)this->ATxITimeout){//ATxI selected
-				this->ATxITimeout--;
-				if (!(bool)this->ATxITimeout){//if ATxI does not change for a long time (<0.02s) disable ATxI audio processing
-					this->resetATxIFilter();
-				}
-				
 #ifdef M12_SSE1//SIMD SSE1 only to be compatible with all x86_64 CPUs + the implementation seems optimal
-				__m128 C1,C2,C3;
-				if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
-					//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
-					this->ATxIFilterBufferXA[0]=0.0017234474663048761*(this->ATxI?1:-1);
-					C1=_mm_set_ps(-1.998991279436035,-1.9981181127959642,-1.9859959913572462,0);
-					C2=_mm_set_ps(1.9921506528893136,1.975834493024344,1.9609169919559772,0);
-					C3=_mm_set_ps(-0.9924574213033137,-0.9761889637026712,-0.9613383234530147,0);
-				}
-				else{
-					//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 22000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
-					this->ATxIFilterBufferXA[0]=0.0016506006830212339*(this->ATxI?1:-1);
-					C1=_mm_set_ps(-1.986454389602778,-1.9747974586511543,-1.8192473545858276,0);
-					C2=_mm_set_ps(1.9685314457776844,1.9107679201003114,1.8598449760063778,0);
-					C3=_mm_set_ps(-0.9726187727577423,-0.9153908270370111,-0.8652353024330538,0);
-				}
-				this->ATxIFilterBufferXA[1]+=this->ATxIFilterBufferXA[0];
-				this->ATxIFilterBufferXA[2]+=this->ATxIFilterBufferXA[1];
-				this->ATxIFilterBufferXA[3]+=this->ATxIFilterBufferXA[2];
-				float y=this->ATxIFilterBufferXA[3];
-				__m128 Y=_mm_load_ps(this->ATxIFilterBufferXA);//Y=XA[1:4]
-				__m128 X=_mm_shuffle_ps(Y,Y,(3<<0)|(0<<2)|(1<<4)|(2<<6));//X=XA[0:3]
-				__m128 B=_mm_load_ps(this->ATxIFilterBufferB);
-				_mm_store_ps(this->ATxIFilterBufferXA,_mm_add_ps(B,_mm_add_ps(_mm_mul_ps(C1,X),_mm_mul_ps(C2,Y))));//A=B+C1*X+C2*Y
-				_mm_store_ps(this->ATxIFilterBufferB,_mm_add_ps(X,_mm_mul_ps(C3,Y)));//B=X+C3*Y
-#else
-				float x,y;
-				if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
-					//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
-					x=0.0017234474663048761*(this->ATxI?1:-1);
-					
-					y=x+this->ATxIFilterBuffer[0];
-					this->ATxIFilterBuffer[0]=this->ATxIFilterBuffer[1]-1.9859959913572462*x+1.9609169919559772*y;
-					this->ATxIFilterBuffer[1]=x-0.9613383234530147*y;
-					
-					x=y+this->ATxIFilterBuffer[2];
-					this->ATxIFilterBuffer[2]=this->ATxIFilterBuffer[3]-1.9981181127959642*y+1.975834493024344*x;
-					this->ATxIFilterBuffer[3]=y-0.9761889637026712*x;
-					
-					y=x+this->ATxIFilterBuffer[4];
-					this->ATxIFilterBuffer[4]=this->ATxIFilterBuffer[5]-1.998991279436035*x+1.9921506528893136*y;
-					this->ATxIFilterBuffer[5]=x-0.9924574213033137*y;
-				}
-				else{
-					//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 22000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
-					x=0.0016506006830212339*(this->ATxI?1:-1);
-					
-					y=x+this->ATxIFilterBuffer[0];
-					this->ATxIFilterBuffer[0]=this->ATxIFilterBuffer[1]-1.8192473545858276*x+1.8598449760063778*y;
-					this->ATxIFilterBuffer[1]=x-0.8652353024330538*y;
-					
-					x=y+this->ATxIFilterBuffer[2];
-					this->ATxIFilterBuffer[2]=this->ATxIFilterBuffer[3]-1.9747974586511543*y+1.9107679201003114*x;
-					this->ATxIFilterBuffer[3]=y-0.9153908270370111*x;
-					
-					y=x+this->ATxIFilterBuffer[4];
-					this->ATxIFilterBuffer[4]=this->ATxIFilterBuffer[5]-1.986454389602778*x+1.9685314457776844*y;
-					this->ATxIFilterBuffer[5]=x-0.9726187727577423*y;
-				}
-	
-#endif
-				//simple exponential smoothing to remove signal <300Hz / constant
-				float alpha=(this->REG[this->RPTF].load(std::memory_order_relaxed)==0x03)?250./1228800.:50./1228800.;//alpha=1-exp(-dt/tau) ~ dt/tau (exponential smoothing)
-				this->ATxI_sample_out=y-this->ATxI_mean_value;
-				this->ATxI_mean_value+=alpha*this->ATxI_sample_out;
+			__m128 C1,C2,C3;
+			if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
+				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
+				this->ATxIFilterBufferXA[0]=0.0017234474663048761*(this->ATxI?1:-1);
+				C1=_mm_set_ps(-1.998991279436035,-1.9981181127959642,-1.9859959913572462,0);
+				C2=_mm_set_ps(1.9921506528893136,1.975834493024344,1.9609169919559772,0);
+				C3=_mm_set_ps(-0.9924574213033137,-0.9761889637026712,-0.9613383234530147,0);
 			}
+			else{
+				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 22000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
+				this->ATxIFilterBufferXA[0]=0.0016506006830212339*(this->ATxI?1:-1);
+				C1=_mm_set_ps(-1.986454389602778,-1.9747974586511543,-1.8192473545858276,0);
+				C2=_mm_set_ps(1.9685314457776844,1.9107679201003114,1.8598449760063778,0);
+				C3=_mm_set_ps(-0.9726187727577423,-0.9153908270370111,-0.8652353024330538,0);
+			}
+			this->ATxIFilterBufferXA[1]+=this->ATxIFilterBufferXA[0];
+			this->ATxIFilterBufferXA[2]+=this->ATxIFilterBufferXA[1];
+			this->ATxIFilterBufferXA[3]+=this->ATxIFilterBufferXA[2];
+			float y=this->ATxIFilterBufferXA[3];
+			__m128 Y=_mm_load_ps(this->ATxIFilterBufferXA);//Y=XA[1:4]
+			__m128 X=_mm_shuffle_ps(Y,Y,(3<<0)|(0<<2)|(1<<4)|(2<<6));//X=XA[0:3]
+			__m128 B=_mm_load_ps(this->ATxIFilterBufferB);
+			_mm_store_ps(this->ATxIFilterBufferXA,_mm_add_ps(B,_mm_add_ps(_mm_mul_ps(C1,X),_mm_mul_ps(C2,Y))));//A=B+C1*X+C2*Y
+			_mm_store_ps(this->ATxIFilterBufferB,_mm_add_ps(X,_mm_mul_ps(C3,Y)));//B=X+C3*Y
+#else
+			float x,y;
+			if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
+				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
+				x=0.0017234474663048761*(this->ATxI?1:-1);
+				
+				y=x+this->ATxIFilterBuffer[0];
+				this->ATxIFilterBuffer[0]=this->ATxIFilterBuffer[1]-1.9859959913572462*x+1.9609169919559772*y;
+				this->ATxIFilterBuffer[1]=x-0.9613383234530147*y;
+				
+				x=y+this->ATxIFilterBuffer[2];
+				this->ATxIFilterBuffer[2]=this->ATxIFilterBuffer[3]-1.9981181127959642*y+1.975834493024344*x;
+				this->ATxIFilterBuffer[3]=y-0.9761889637026712*x;
+				
+				y=x+this->ATxIFilterBuffer[4];
+				this->ATxIFilterBuffer[4]=this->ATxIFilterBuffer[5]-1.998991279436035*x+1.9921506528893136*y;
+				this->ATxIFilterBuffer[5]=x-0.9924574213033137*y;
+			}
+			else{
+				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 22000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
+				x=0.0016506006830212339*(this->ATxI?1:-1);
+				
+				y=x+this->ATxIFilterBuffer[0];
+				this->ATxIFilterBuffer[0]=this->ATxIFilterBuffer[1]-1.8192473545858276*x+1.8598449760063778*y;
+				this->ATxIFilterBuffer[1]=x-0.8652353024330538*y;
+				
+				x=y+this->ATxIFilterBuffer[2];
+				this->ATxIFilterBuffer[2]=this->ATxIFilterBuffer[3]-1.9747974586511543*y+1.9107679201003114*x;
+				this->ATxIFilterBuffer[3]=y-0.9153908270370111*x;
+				
+				y=x+this->ATxIFilterBuffer[4];
+				this->ATxIFilterBuffer[4]=this->ATxIFilterBuffer[5]-1.986454389602778*x+1.9685314457776844*y;
+				this->ATxIFilterBuffer[5]=x-0.9726187727577423*y;
+			}
+
+#endif
+			//simple exponential smoothing to remove signal <300Hz / constant
+			float alpha=(this->REG[this->RPTF].load(std::memory_order_relaxed)==0x03)?250./1228800.:50./1228800.;//alpha=1-exp(-dt/tau) ~ dt/tau (exponential smoothing)
+			this->ATxI_sample_out=y-this->ATxI_mean_value;
+			this->ATxI_mean_value+=alpha*this->ATxI_sample_out;
 		}
 		
 		void writeRegister(){

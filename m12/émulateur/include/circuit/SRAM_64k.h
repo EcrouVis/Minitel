@@ -12,7 +12,6 @@ class SRAM_64k{
 		void nOEChangeIn(bool b);
 		void nWEChangeIn(bool b);
 		void nCSChangeIn(bool b);
-		//void subscribeD(void (*f)(unsigned char));
 		void subscribeD(std::function<void(unsigned char)>);
 		
 		void copy(unsigned char* array);
@@ -29,9 +28,6 @@ class SRAM_64k{
 		bool nWE=true;
 		bool nCS=true;
 		std::function<void(unsigned char)> sendD;
-		//void (*sendD)(unsigned char);
-		bool isInput();
-		bool isOutput();
 		void updateState();
 };
 #endif

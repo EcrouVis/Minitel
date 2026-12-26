@@ -27,37 +27,21 @@ void SRAM_64k::nCSChangeIn(bool b){
 	this->nCS=b;
 	this->updateState();
 }
-//void SRAM_64k::subscribeD(void (*f)(unsigned char)){
 void SRAM_64k::subscribeD(std::function<void(unsigned char)> f){
 	this->sendD=f;
 }
-bool SRAM_64k::isInput(){
-	return !(this->nCS||this->nWE);
-}
-bool SRAM_64k::isOutput(){
-	return this->nWE&&!(this->nCS||this->nOE);
-}
 void SRAM_64k::updateState(){
-	/*printf("nCS ");
-	printf(this->nCS?"1":"0");
-	printf(" / nWE ");
-	printf(this->nWE?"1":"0");
-	printf(" / nOE ");
-	printf(this->nOE?"1":"0");
-	printf("\n");*/
-	
-	if (this->isInput()){
-		//printf("ram in %02X\n",this->data);
-		this->RAM[this->address].store(this->data,std::memory_order_relaxed);
-		this->last_memory_operation.store(this->address+ERAM_SIZE,std::memory_order_relaxed);
-	}
-	else if (this->isOutput()){
-		//(*(this->sendD))(this->RAM[this->address].load(std::memory_order_relaxed));
-		//printf("ram out\n");
-		unsigned char d=this->RAM[this->address].load(std::memory_order_relaxed);
-		if (this->data!=d){//avoid feedback loop
-			this->sendD(d);
+	if (!this->nCS){
+		if (!this->nWE){
+			this->RAM[this->address].store(this->data,std::memory_order_relaxed);
+			this->last_memory_operation.store(this->address+ERAM_SIZE,std::memory_order_relaxed);
+		}
+		else if (!this->nOE){
+			unsigned char d=this->RAM[this->address].load(std::memory_order_relaxed);
 			this->last_memory_operation.store(this->address,std::memory_order_relaxed);
+			if (this->data!=d){//avoid feedback loop
+				this->sendD(d);
+			}
 		}
 	}
 }
