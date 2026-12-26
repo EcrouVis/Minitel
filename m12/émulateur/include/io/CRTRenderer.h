@@ -1,6 +1,6 @@
 #ifndef CRT_RENDERER_H
 #define CRT_RENDERER_H
-#include "circuit/CRTBuffer.h"
+#include "circuit/VideoInterface.h"
 
 #include "glad/glad.h"
 #define GLFW_INCLUDE_NONE
@@ -12,11 +12,39 @@
 #include <cmath>
 #include <chrono>
 #include <cstring>
+#include <atomic>
  
+class VideoBuffer: public VideoOutput{
+	public:
+		virtual unsigned char* VideoChangeIn(unsigned char* v) override final{
+			if (memcmp(this->pFrameRead,v,VIDEO_FRAME_SIZE)){
+				v=this->pFrameRead.exchange(v,std::memory_order_release);
+				glfwPostEmptyEvent();
+			}
+			return v;
+		}
+		virtual void PowerChangeIn(bool b) override final{
+			this->power.store(b,std::memory_order_relaxed);
+		}
+		
+		unsigned char* getVideoFrame(unsigned char* v){
+			v=this->pFrameRead.exchange(v,std::memory_order_acquire);
+			
+			if (!this->power.load(std::memory_order_relaxed)) memset(v,0,VIDEO_FRAME_SIZE*sizeof(unsigned char));
+			return v;
+		}
+	private:
+		unsigned char frame[VIDEO_FRAME_SIZE];
+		std::atomic<unsigned char*> pFrameRead=frame;
+		
+		std::atomic_bool power=false;
+		
+};
 
 
 class CRTRenderer{
 	public:
+		VideoBuffer videoBuffer=VideoBuffer();
 		void Init(){
 			glGenVertexArrays(1,&(this->VertexArrayID));
 			glBindVertexArray(this->VertexArrayID);
@@ -44,45 +72,40 @@ class CRTRenderer{
 			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 		}
-		void setBuffer(CRTBuffer* p_buffer){
-			this->p_buffer=p_buffer;
-		}
 		void render(GLFWwindow* window){
-			if (this->p_buffer!=NULL){
-				glUseProgram(this->ProgramID);
-				
-				glActiveTexture(GL_TEXTURE0);
-				this->updateTexture();
-				glUniform1i(this->TextureID,0);
-				
-				int width, height;
-				glfwGetFramebufferSize(window, &width, &height);
-				GLfloat scale[2];
-				float l2_1=width*this->CRTHeight;
-				float l2_2=height*this->CRTWidth*this->Parameters.width_factor;
-				if (l2_1<l2_2){
-					scale[0]=0.5;
-					scale[1]=-0.5*l2_2/l2_1;
-				}
-				else{
-					scale[0]=0.5*l2_1/l2_2;
-					scale[1]=-0.5;
-				}
-				glUniform2fv(this->ScaleID,1,scale);
-				
-				glUniform1f(this->BlackLevelID,this->Parameters.black_level*0.01);
-				
-				glUniform1f(this->CurvatureID,this->Parameters.curvature);
-				
-				glUniform1i(this->ScanlineID,this->Parameters.scanline);
-				
-				glEnableVertexAttribArray(0);
-				glBindBuffer(GL_ARRAY_BUFFER,this->VertexBufferID);
-				glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,(void*)0);
-				
-				glDrawArrays(GL_TRIANGLES,0,6);
-				glDisableVertexAttribArray(0);
+			glUseProgram(this->ProgramID);
+			
+			glActiveTexture(GL_TEXTURE0);
+			this->updateTexture();
+			glUniform1i(this->TextureID,0);
+			
+			int width, height;
+			glfwGetFramebufferSize(window, &width, &height);
+			GLfloat scale[2];
+			float l2_1=width*this->CRTHeight;
+			float l2_2=height*this->CRTWidth*this->Parameters.width_factor;
+			if (l2_1<l2_2){
+				scale[0]=0.5;
+				scale[1]=-0.5*l2_2/l2_1;
 			}
+			else{
+				scale[0]=0.5*l2_1/l2_2;
+				scale[1]=-0.5;
+			}
+			glUniform2fv(this->ScaleID,1,scale);
+			
+			glUniform1f(this->BlackLevelID,this->Parameters.black_level*0.01);
+			
+			glUniform1f(this->CurvatureID,this->Parameters.curvature);
+			
+			glUniform1i(this->ScanlineID,this->Parameters.scanline);
+			
+			glEnableVertexAttribArray(0);
+			glBindBuffer(GL_ARRAY_BUFFER,this->VertexBufferID);
+			glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,(void*)0);
+			
+			glDrawArrays(GL_TRIANGLES,0,6);
+			glDisableVertexAttribArray(0);
 		}
 	protected:
 		struct CRTParameters{
@@ -99,8 +122,7 @@ class CRTRenderer{
 		CRTParameters Parameters=CRTRetroPreset;
 		
 		void updateTexture(bool force=false){
-			if (this->p_buffer==NULL) return;
-			this->videoPtr=this->p_buffer->getVideoFrame(this->videoPtr);
+			this->videoPtr=this->videoBuffer.getVideoFrame(this->videoPtr);
 			glBindTexture(GL_TEXTURE_2D,this->TextureID);
 			constexpr unsigned char l[]={0,102,179,204,128,153,230,255};
 			if (this->Parameters.rgb){
@@ -158,7 +180,6 @@ class CRTRenderer{
 			}
 		}
 	private:
-		CRTBuffer* p_buffer=NULL;
 		GLuint VertexArrayID;
 		GLuint VertexBufferID;
 		static constexpr GLfloat VertexBufferData[12]={
@@ -223,8 +244,8 @@ void main(){\n\
 		static constexpr float CRTWidth=480;
 		static constexpr float CRTHeight=250;
 		
-		unsigned char videoBuffer[VIDEO_FRAME_SIZE];
-		unsigned char* videoPtr=videoBuffer;
+		unsigned char videoFrame[VIDEO_FRAME_SIZE];
+		unsigned char* videoPtr=videoFrame;
 		unsigned char screenTexture[(250+2)*(3*40*8+2)*3];
 		
 		unsigned char screenTextureDisplay[(250+2)*(3*40*8+2)*3];

@@ -71,8 +71,12 @@ class M12Window{
 			this->PARAMETERS.p_gState=p_GlobalState;
 			this->p_mb_circuit=p_mb_circuit;
 			this->p_mb_video=p_mb_video;
-			
 			thread_message ms;
+			
+			ms.cmd=VIDEO_OUTPUT;
+			ms.p=(void*)&(this->CRTOut.videoBuffer);
+			this->p_mb_circuit->send(&ms);
+			
 			ms.cmd=MINITEL_NETWORK_MODULE;
 			ms.p=(void*)&(this->AutoStart);
 			this->p_mb_circuit->send(&ms);
@@ -516,9 +520,6 @@ class M12Window{
 							this->setCharset(this->CHRS.getSelected());
 							break;
 						}
-						case CRT_BUFFER:
-							this->CRTOut.setBuffer((CRTBuffer*)ms.p);
-							break;
 						case AUDIO_BUFFER:
 							this->Audio.defaultAudio.setAudioBuffer((AudioBuffer*)ms.p);
 							break;

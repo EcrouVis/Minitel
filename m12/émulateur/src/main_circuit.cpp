@@ -9,7 +9,6 @@
 #include "circuit/WatchdogTimer.h"
 #include "circuit/Keyboard.h"
 #include "circuit/clocks.h"
-#include "circuit/CRTBuffer.h"
 #include "circuit/AudioBuffer.h"
 #include "circuit/BuzzerFilter.h"
 #include "circuit/SpeakerFilter.h"
@@ -24,6 +23,7 @@
 
 #include "circuit/DIN5/MinitelNetwork.h"
 #include "circuit/RTC/RTCNetwork.h"
+#include "circuit/VideoInterface.h"
 
 #include "desktop/thread_affinity.h"
 
@@ -42,7 +42,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	Keyboard kb;
 	Clocks CLKs;
 	
-	CRTBuffer crtb;
+	VideoInterface vii;
 	
 	PhoneLineWire phoneLine;
 	AudioBuffer ab(1024);
@@ -196,7 +196,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	bool kb_s1=false;
 	bool kb_s2=false;
 	
-	auto CPLDIObus=[&modem,&wt,&kb,&kb_s1,&kb_s2,&smn,&phoneLine,&crtb](unsigned char d){
+	auto CPLDIObus=[&modem,&wt,&kb,&kb_s1,&kb_s2,&smn,&phoneLine,&vii](unsigned char d){
 		modem.MCnBCChangeIn((bool)(d&1));
 		modem.MODEMnDTMFChangeIn((bool)(d&2));
 		kb_s1=(bool)(d&4);
@@ -212,7 +212,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 			//else printf("modem disconnected\n");
 		}
 		//0x20->crt power
-		crtb.CRTPowerChangeIn((bool)(d&0x20));
+		vii.PowerChangeIn((bool)(d&0x20));
 		//0x40->din power - not used in the emulator
 		smn.PWRChangeIn((bool)(d&0x40));
 		//0x80->minitel memory access? - not wired
@@ -267,15 +267,10 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	cpld.subscribeSerial(KeyboardSerialIn);
 	
-	auto CRTVideoIn=[&crtb](unsigned char* v){
-		return crtb.VideoChangeIn(v);
+	auto CRTVideoIn=[&vii](unsigned char* v){
+		return vii.VideoChangeIn(v);
 	};
 	video.subscribeVideo(CRTVideoIn);
-	
-	auto VideoSignal=[](){
-		glfwPostEmptyEvent();
-	};
-	crtb.subscribeSignal(VideoSignal);
 	
 	rtcn.subscribePhoneLine([&phoneLine](unsigned short d){phoneLine.wireRTCIn(d);});
 	kb.subscribePhoneLine([&phoneLine](unsigned short d){phoneLine.wireKeyboardIn(d);});
@@ -319,7 +314,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn](){
+	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vii](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -379,6 +374,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					break;
 				case RTC_NETWORK_CALL:
 					rtcn.requestPhoneLine((RTCService*)(ms.p));
+					break;
+				case VIDEO_OUTPUT:
+					vii.setVideoOutput((VideoOutput*)(ms.p));
 					break;
 				default:
 					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
@@ -490,10 +488,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	ms.cmd=CLOCK;
 	p_mb_video->send(&ms);
 	
-	ms.p=(void*)&crtb;
-	ms.cmd=CRT_BUFFER;
-	p_mb_video->send(&ms);
-	
 	ms.p=(void*)&ab;
 	ms.cmd=AUDIO_BUFFER;
 	p_mb_video->send(&ms);
@@ -504,10 +498,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	ms.p=(void*)&bzf;
 	ms.cmd=BUZZER_FILTER;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&ab;
-	ms.cmd=AUDIO_BUFFER;
 	p_mb_video->send(&ms);
 	
 	

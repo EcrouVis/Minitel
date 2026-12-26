@@ -496,7 +496,6 @@ target_sources(m12
 		include/circuit/BuzzerFilter.h
 		include/circuit/clocks.h
 		include/circuit/CPLD.h
-		include/circuit/CRTBuffer.h
 		include/circuit/Keyboard.h
 		include/circuit/Latch.h
 		include/circuit/PhoneLine.h
@@ -514,6 +513,7 @@ target_sources(m12
 		include/circuit/DIN5/MinitelNetwork.h
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
+		include/circuit/VideoInterface.h
 		
 		include/modules/MinitelNetworkModules.h
 		include/modules/RTCNetworkModules.h

@@ -28,15 +28,12 @@ enum emulator_video{
 	KEYBOARD,
 	MODEM,
 	CLOCK,
-	CRT_BUFFER,
 	AUDIO_BUFFER,
 	SPEAKER_FILTER,
 	BUZZER_FILTER,
 	
 	EMULATOR_READY,
-	CLOCK_UNRESPONSIVE,
-	AUDIO_PHONE_LINE_ON,
-	AUDIO_PHONE_LINE_OFF
+	CLOCK_UNRESPONSIVE
 };
 
 enum video_emulator{
@@ -47,10 +44,9 @@ enum video_emulator{
 	MINITEL_NETWORK_MODULE,
 	RTC_NETWORK_MODULE,
 	RTC_NETWORK_CALL,
+	VIDEO_OUTPUT,
 	SPECIAL//for testing purpose
 };
-/*
-constexpr int RESTART;*/
 
 
 class Mailbox{
