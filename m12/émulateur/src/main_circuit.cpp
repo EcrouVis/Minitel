@@ -268,7 +268,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	cpld.subscribeSerial(KeyboardSerialIn);
 	
 	auto CRTVideoIn=[&crtb](unsigned char* v){
-		crtb.VideoChangeIn(v);
+		return crtb.VideoChangeIn(v);
 	};
 	video.subscribeVideo(CRTVideoIn);
 	

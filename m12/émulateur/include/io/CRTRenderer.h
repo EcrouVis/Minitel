@@ -100,13 +100,12 @@ class CRTRenderer{
 		
 		void updateTexture(bool force=false){
 			if (this->p_buffer==NULL) return;
-			static unsigned char crtbuffer_data[VIDEO_FRAME_SIZE];
-			this->p_buffer->getVideoFrame(crtbuffer_data);
+			this->videoPtr=this->p_buffer->getVideoFrame(this->videoPtr);
 			glBindTexture(GL_TEXTURE_2D,this->TextureID);
 			constexpr unsigned char l[]={0,102,179,204,128,153,230,255};
 			if (this->Parameters.rgb){
 				for (int i=0;i<(250+2)*(3*40*8+2);i++){
-					this->screenTexture[3*i]=crtbuffer_data[i>>1];
+					this->screenTexture[3*i]=this->videoPtr[i>>1];
 					if ((bool)(i&1)) this->screenTexture[3*i]&=0x0F;
 					else this->screenTexture[3*i]=this->screenTexture[3*i]>>4;
 					// 0000 ABGR
@@ -124,7 +123,7 @@ class CRTRenderer{
 			}
 			else{
 				for (int i=0;i<(250+2)*(3*40*8+2);i++){
-					this->screenTexture[3*i]=crtbuffer_data[i>>1];
+					this->screenTexture[3*i]=this->videoPtr[i>>1];
 					if ((bool)(i&1)) this->screenTexture[3*i]&=0x0F;
 					else this->screenTexture[3*i]=this->screenTexture[3*i]>>4;
 					if ((bool)(this->screenTexture[3*i]&0x08)){
@@ -224,6 +223,8 @@ void main(){\n\
 		static constexpr float CRTWidth=480;
 		static constexpr float CRTHeight=250;
 		
+		unsigned char videoBuffer[VIDEO_FRAME_SIZE];
+		unsigned char* videoPtr=videoBuffer;
 		unsigned char screenTexture[(250+2)*(3*40*8+2)*3];
 		
 		unsigned char screenTextureDisplay[(250+2)*(3*40*8+2)*3];

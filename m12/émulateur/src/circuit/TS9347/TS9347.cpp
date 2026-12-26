@@ -91,7 +91,7 @@ void TS9347wVRAM::CLKTickIn(){
 	else{
 		if (M12_UNLIKELY(this->clk_frame==0x0A80)){
 			if (!this->vsync_mask) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
-			this->sendVideo(this->VIDEO_OUTPUT);
+			this->VIDEO_ptr=this->sendVideo(this->VIDEO_ptr);
 		}
 		if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
 		
@@ -109,7 +109,7 @@ void TS9347wVRAM::CLKTickIn(){
 
 void TS9347wVRAM::subscribeD(std::function<void(unsigned char)> f){this->sendD=f;}
 
-void TS9347wVRAM::subscribeVideo(std::function<void(unsigned char*)> f){this->sendVideo=f;}
+void TS9347wVRAM::subscribeVideo(std::function<unsigned char*(unsigned char*)> f){this->sendVideo=f;}
 
 //Charset ROM loading
 
@@ -131,10 +131,10 @@ int TS9347wVRAM::getVideoIndex(const unsigned int line, const unsigned char colu
 
 void TS9347wVRAM::setVideoOutputABGR(int index,unsigned char abgr){
 	if ((bool)(index&1)){
-		this->VIDEO_OUTPUT[index>>1]=(this->VIDEO_OUTPUT[index>>1]&0xF0)|(abgr&0x0F);
+		this->VIDEO_ptr[index>>1]=(this->VIDEO_ptr[index>>1]&0xF0)|(abgr&0x0F);
 	}
 	else{
-		this->VIDEO_OUTPUT[index>>1]=(this->VIDEO_OUTPUT[index>>1]&0x0F)|(abgr<<4);
+		this->VIDEO_ptr[index>>1]=(this->VIDEO_ptr[index>>1]&0x0F)|(abgr<<4);
 	}
 }
 

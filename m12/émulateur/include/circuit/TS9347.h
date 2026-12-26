@@ -31,13 +31,14 @@ class TS9347wVRAM{
 		void RnWChangeIn(bool b);
 		void CLKTickIn();
 		void subscribeD(std::function<void(unsigned char)> f);
-		void subscribeVideo(std::function<void(unsigned char*)> f);
+		void subscribeVideo(std::function<unsigned char*(unsigned char*)> f);
 		
 		void setROMCharset(const unsigned char* cs);
 		
 		std::function<void(unsigned char,unsigned char,bool)> debug_cmd=[](unsigned char a,unsigned char d,bool r){};
 		
 		unsigned char VIDEO_OUTPUT[VIDEO_FRAME_SIZE];//format byte: ABGR ABGR
+		unsigned char* VIDEO_ptr=VIDEO_OUTPUT;
 		std::atomic_uchar VRAM[VRAM_SIZE];
 		
 		std::atomic_uchar STATUS=0;
@@ -56,7 +57,7 @@ class TS9347wVRAM{
 		bool vsync_mask=false;
 	
 		std::function<void(unsigned char)> sendD=[](unsigned char d){};
-		std::function<void(unsigned char*)> sendVideo=[](unsigned char* v){};
+		std::function<unsigned char*(unsigned char*)> sendVideo=[](unsigned char* v){return v;};
 		std::atomic_uint ADDR_BUF=0;
 		unsigned char D;//address/data 8-bit bus
 		bool AS;//address latch enable
