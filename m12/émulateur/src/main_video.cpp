@@ -293,11 +293,7 @@ class M12Window{
 					
 					subconfig=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"Update");
 					
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"at startup");
-					if (cJSON_IsBool(c_param)) this->PARAMETERS.info.check_update_startup=cJSON_IsTrue(c_param);
-					
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"include prerelease");
-					if (cJSON_IsBool(c_param)) this->PARAMETERS.info.check_update_prerelease=cJSON_IsTrue(c_param);
+					this->updateChecker.importConfig(subconfig);
 				}
 			}
 			
@@ -374,8 +370,6 @@ class M12Window{
 			getNotificationServer()->notify(msg,ImVec4(0,1,1,1));
 			
 			this->keyboardIndicator.Init();
-			
-			this->p_UpdateChecker=new UpdateChecker(p_mb_video,&(this->PARAMETERS));
 		}
 		~M12Window(){
 			
@@ -441,8 +435,7 @@ class M12Window{
 			}
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"Update");
 			if (JSONSubconfig1!=NULL){
-				cJSON_AddBoolToObject(JSONSubconfig1,"at startup",this->PARAMETERS.info.check_update_startup);
-				cJSON_AddBoolToObject(JSONSubconfig1,"include prerelease",this->PARAMETERS.info.check_update_prerelease);
+				this->updateChecker.exportConfig(JSONSubconfig1);
 			}
 			char* configString=cJSON_Print(JSONConfigOut);
 			constexpr char p2[]="config.json";
@@ -474,8 +467,6 @@ class M12Window{
 			ImGui_ImplOpenGL3_Shutdown();
 			ImGui_ImplGlfw_Shutdown();
 			ImGui::DestroyContext();
-			
-			delete this->p_UpdateChecker;
 			
 			//glfw
 			//glfwDestroyWindow(this->window);//not necessary
@@ -667,7 +658,7 @@ class M12Window{
 		KeyboardInput keyboardInput;
 		Mailbox* p_mb_circuit;
 		Mailbox* p_mb_video;
-		UpdateChecker* p_UpdateChecker;
+		UpdateChecker updateChecker;
 		
 		AudioIO Audio;
 		
@@ -968,7 +959,8 @@ class M12Window{
 				if (ImGui::BeginTabItem("À propos")){
 					ImGui::BeginChild("Child", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None, ImGuiWindowFlags_None);
 					
-					this->p_UpdateChecker->widget();
+					ImGui::Text("%s (ver.:%s)",this->PARAMETERS.info.title,this->PARAMETERS.info.version);
+					this->updateChecker.widget();
 					ImGui::SeparatorText("Développeurs");
 					ImGui::Text("%s",this->PARAMETERS.info.programmers);
 					ImGui::SeparatorText("Bibliothèques");

@@ -4,6 +4,7 @@
 #include "circuit/Keyboard.h"
 #include <algorithm>
 #include "cJSON/cJSON.h"
+#include "imgui.h"
 
 //translation table: physical key -> M12 key
 constexpr unsigned short M12_FLAG_N2_=0x0000;//no key defined

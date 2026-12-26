@@ -5,28 +5,24 @@
 #include <cstring>
 
 #include "imgui.h"
+#include "cJSON/cJSON.h"
 
 #include "desktop/check_update.h"
 #include "Parameters.h"
 #include "thread_messaging.h"
+#include "io/NotificationServer.h"
 
 class UpdateChecker{
 	public:
-		UpdateChecker(Mailbox* mb,Parameters* p){
-			this->pPARAMETERS=p;
-			this->p_mb_video=mb;
-			if(this->pPARAMETERS->info.check_update_startup) this->check();
-		}
 		~UpdateChecker(){
 			if (this->thrd.joinable()) this->thrd.join();
 		}
 		void widget(){
-			ImGui::Text("%s (ver.:%s)",this->pPARAMETERS->info.title,this->pPARAMETERS->info.version);
 			if (ImGui::TreeNode("Mise à jour")){
-				ImGui::Checkbox("Vérifier au démarrage",&(this->pPARAMETERS->info.check_update_startup));
+				ImGui::Checkbox("Vérifier au démarrage",&(this->checkStartup));
 				bool w=this->working.load(std::memory_order_acquire);
 				if (w) ImGui::BeginDisabled();
-					if (ImGui::Checkbox("Inclure les préversions",&(this->pPARAMETERS->info.check_update_prerelease))){
+					if (ImGui::Checkbox("Inclure les préversions",&(this->checkPrerelease))){
 						this->checked.store(false,std::memory_order_relaxed);
 					}
 					if(ImGui::Button("Vérifier les mises à jour")){
@@ -48,13 +44,26 @@ class UpdateChecker{
 						ImGui::Text("L'émulateur est à jour!");
 					}
 				}
-				ImGui::TextLinkOpenURL("Ouvrir la page des mises à jour",this->pPARAMETERS->info.releases);
+				ImGui::TextLinkOpenURL("Ouvrir la page des mises à jour",this->releasePage);
 				ImGui::TreePop();
 			}
 		}
+		
+		void importConfig(cJSON* config){
+			cJSON* c_param=cJSON_GetObjectItemCaseSensitive(config,"at startup");
+			if (cJSON_IsBool(c_param)) this->checkStartup=cJSON_IsTrue(c_param);
+			
+			c_param=cJSON_GetObjectItemCaseSensitive(config,"include prerelease");
+			if (cJSON_IsBool(c_param)) this->checkPrerelease=cJSON_IsTrue(c_param);
+			
+			if (this->checkStartup&&!this->checked.load(std::memory_order_acquire)) this->check();
+		}
+		
+		void exportConfig(cJSON* config){
+			cJSON_AddBoolToObject(config,"at startup",this->checkStartup);
+			cJSON_AddBoolToObject(config,"include prerelease",this->checkPrerelease);
+		}
 	private:
-		Parameters* pPARAMETERS;
-		Mailbox* p_mb_video;
 		std::thread thrd;
 		std::atomic_int major=0;
 		std::atomic_int minor=0;
@@ -64,10 +73,14 @@ class UpdateChecker{
 		std::atomic_bool checked=false;
 		std::atomic_bool working=false;
 		
+		bool checkPrerelease=true;
+		bool checkStartup=true;
+		static constexpr char releasePage[]="https://github.com/EcrouVis/Minitel/releases";
+		
 		void check(){
 			if (this->thrd.joinable()) this->thrd.join();
 			this->working.store(true,std::memory_order_relaxed);
-			this->thrd=std::thread(UpdateChecker::checkThread,this,this->pPARAMETERS->info.check_update_prerelease);
+			this->thrd=std::thread(UpdateChecker::checkThread,this,this->checkPrerelease);
 		}
 		
 		static void checkThread(UpdateChecker* puc, bool prerelease){
@@ -94,12 +107,7 @@ class UpdateChecker{
 			puc->update.store(u,std::memory_order_release);
 			puc->checked.store(true,std::memory_order_release);
 			if (u){
-				thread_message ms_p_notif;
-				ms_p_notif.cmd=NOTIFICATION_GREEN;
-				constexpr char m[]="Une mise à jour est disponible!";
-				ms_p_notif.p=malloc(strlen(m)+1);
-				strcpy((char*)ms_p_notif.p,m);
-				puc->p_mb_video->send(&ms_p_notif);
+				getNotificationServer()->notify("Une mise à jour est disponible!",ImVec4(0,1,0,1));
 			}
 			puc->working.store(false,std::memory_order_release);
 		}

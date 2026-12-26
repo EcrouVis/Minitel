@@ -105,9 +105,6 @@ struct P_Info{
 	static constexpr char title[]="Minitel 12 Philips";
 	static constexpr char version[]=M12_VERSION;
 	static constexpr char programmers[]="Yves Landemarre";
-	static constexpr char releases[]="https://github.com/EcrouVis/Minitel/releases";
-	bool check_update_startup=true;
-	bool check_update_prerelease=true;
 	constexpr static License lib_licenses[]={
 		{lib_imgui,license_imgui},
 		{lib_glfw,license_glfw},
