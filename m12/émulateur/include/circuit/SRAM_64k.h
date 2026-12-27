@@ -24,9 +24,9 @@ class SRAM_64k{
 	private:
 		unsigned short address;
 		unsigned char data;
-		bool nOE=true;
-		bool nWE=true;
 		bool nCS=true;
+		bool nWE=true;
+		bool nOE=true;
 		std::function<void(unsigned char)> sendD;
 		void updateState();
 };

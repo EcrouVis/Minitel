@@ -237,7 +237,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 			kb.Reset();
 		}
 		bp=b;
-		p_gState->minitelOn.store(!b,std::memory_order_relaxed);
+		p_gState->minitelOn.store(!b,std::memory_order_release);
 			
 	};
 	cpld.subscribeRST(RSTwire);
@@ -408,7 +408,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	CLKs.subscribe9600Hz(CLKTick9600);
 	
 	auto CLKAudio=[&ab,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
-		//reconfigure the circuit if the samemple rate change
+		//reconfigure the circuit if the sample rate change
 		static unsigned long srp=0;
 		if (sr!=srp){
 			bzf.setSampleRate(sr);

@@ -16,14 +16,14 @@
  
 class VideoBuffer: public VideoOutput{
 	public:
-		virtual unsigned char* VideoChangeIn(unsigned char* v) override final{
+		unsigned char* VideoChangeIn(unsigned char* v) override final{
 			if (memcmp(this->pFrameRead,v,VIDEO_FRAME_SIZE)){
 				v=this->pFrameRead.exchange(v,std::memory_order_release);
 				glfwPostEmptyEvent();
 			}
 			return v;
 		}
-		virtual void PowerChangeIn(bool b) override final{
+		void PowerChangeIn(bool b) override final{
 			this->power.store(b,std::memory_order_relaxed);
 		}
 		
