@@ -9,7 +9,6 @@
 #include "circuit/Keyboard.h"
 #include "circuit/clocks.h"
 
-#include "circuit/AudioBuffer.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/BuzzerFilter.h"
 #include "circuit/TS7514.h"
@@ -75,6 +74,10 @@ class M12Window{
 			
 			ms.cmd=VIDEO_OUTPUT;
 			ms.p=(void*)&(this->CRTOut.videoBuffer);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=AUDIO_OUTPUT;
+			ms.p=(void*)&(this->Audio.defaultAudio);
 			this->p_mb_circuit->send(&ms);
 			
 			ms.cmd=MINITEL_NETWORK_MODULE;
@@ -459,6 +462,8 @@ class M12Window{
 			this->PARAMETERS.p_gState->stepByStep.store(false,std::memory_order_relaxed);
 			
 			while (this->PARAMETERS.p_gState->minitelOn.load(std::memory_order_relaxed));
+			
+			this->Audio.Uninit();
 			//past this point we do not interact with object from the emulation thread, they may not exist anymore
 			//shutdown emulator
 			ms.cmd=EMU_SHUTDOWN;//if there is samples to proceed, the emulation thread continue and exit, else it timeout then exit
@@ -521,9 +526,6 @@ class M12Window{
 							this->setCharset(this->CHRS.getSelected());
 							break;
 						}
-						case AUDIO_BUFFER:
-							this->Audio.defaultAudio.setAudioBuffer((AudioBuffer*)ms.p);
-							break;
 						case SPEAKER_FILTER:
 							this->Audio.defaultAudio.setSpeakerFilter((SpeakerFilter*)ms.p);
 							break;

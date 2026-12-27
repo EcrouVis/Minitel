@@ -492,7 +492,6 @@ target_sources(m12
 		include/UIStyleColors.h
 		
 		include/circuit/80C32.h
-		include/circuit/AudioBuffer.h
 		include/circuit/BuzzerFilter.h
 		include/circuit/clocks.h
 		include/circuit/CPLD.h
@@ -513,6 +512,7 @@ target_sources(m12
 		include/circuit/DIN5/MinitelNetwork.h
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
+		include/circuit/AudioInterface.h
 		include/circuit/VideoInterface.h
 		
 		include/modules/MinitelNetworkModules.h

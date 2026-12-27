@@ -9,18 +9,18 @@
 
 #include "circuit/clocks.h"
 
-#include "circuit/AudioBuffer.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/BuzzerFilter.h"
+#include "circuit/AudioInterface.h"
 
 #include <cstdlib>
 #include <atomic>
 
 #include "modules/RTCNetworkModules.h"
 
-class DefaultAudioOuput{
+class DefaultAudioOutput: public AudioOutput{
 	public:
-		DefaultAudioOuput(ma_device* pDevice):pAudioDevice(pDevice){
+		DefaultAudioOutput(ma_device* pDevice,unsigned long bufLength):pAudioDevice(pDevice),bufferLength(bufLength){
 			this->deviceConfig = ma_device_config_init(ma_device_type_playback);
 			this->deviceConfig.playback.format   = ma_format_f32;
 			this->deviceConfig.playback.channels = 1;
@@ -28,6 +28,26 @@ class DefaultAudioOuput{
 			this->deviceConfig.noFixedSizedCallback=true;
 			this->deviceConfig.periodSizeInFrames = 512;
 			this->deviceConfig.wasapi.noAutoConvertSRC = true;
+			
+			ma_pcm_rb_init(ma_format_f32, 1, bufLength, NULL, NULL, &(this->rb));
+		}
+		
+		~DefaultAudioOutput(){
+			ma_pcm_rb_uninit(&(this->rb));
+		}
+		
+		void AudioIn(float s){
+			if (ma_pcm_rb_available_write(&(this->rb))!=0){
+				ma_uint32 framesToWrite=1;
+				void* pMappedBuffer;
+				ma_pcm_rb_acquire_write(&(this->rb), &framesToWrite, &pMappedBuffer);
+				*((float*)pMappedBuffer)=s;
+				ma_pcm_rb_commit_write(&(this->rb), 1);
+			}
+		}
+		
+		void setVolumeLog(float v){
+			this->volume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
 		}
 		
 		bool initDevice(void* audio_thread_context, void (*audio_thread_callback)(ma_device*, void*, const void*, ma_uint32)){
@@ -53,34 +73,46 @@ class DefaultAudioOuput{
 		}
 		
 		ma_uint32 getBufferLength(){
-			ma_uint32 r=512;
-			if (this->audioBuffer!=NULL){
-				r=this->audioBuffer->bufferLength;
-			}
-			return r;
+			return this->bufferLength;
 		}
 		ma_uint32 AudioIO(float* pInput, float* pOutput, ma_uint32 frameCount){
-			ma_uint32 r=512;
-			if (this->audioBuffer!=NULL){
-				r=this->audioBuffer->AudioOut((float*)pOutput,frameCount);
+			ma_uint32 frames=ma_pcm_rb_available_read(&(this->rb));
+			ma_uint32 framesRemaining;
+			if (frames>=frameCount){
+				framesRemaining=frames-frameCount;
+				frames=frameCount;
 			}
-			return r;
+			else framesRemaining=0;
+			//else printf("fc %u\n",frameCount-frames);
+			ma_uint32 frameIndex=0;
+			void* pMappedBuffer;
+			while (frames!=frameIndex){
+				ma_uint32 framesToRead=frames-frameIndex;
+				ma_pcm_rb_acquire_read(&(this->rb), &framesToRead, &pMappedBuffer);
+				ma_mix_pcm_frames_f32(&(pOutput[frameIndex]), (const float*)pMappedBuffer, framesToRead,1,this->volume.load(std::memory_order_relaxed));
+				frameIndex+=framesToRead;
+				ma_pcm_rb_commit_read(&(this->rb), framesToRead);
+			}
+			return framesRemaining;
 		}
 		
 	protected:
 		SpeakerFilter* speakerFilter=NULL;
 		BuzzerFilter* buzzerFilter=NULL;
-		AudioBuffer* audioBuffer=NULL;
 		
 	private:
 		ma_device* pAudioDevice;
 		
 		ma_device_config deviceConfig;
+		
+		unsigned long bufferLength;
+		ma_pcm_rb rb;
+		std::atomic<float> volume=1.;
 };
 
-class DefaultAudioModule: public DefaultAudioOuput{
+class DefaultAudioModule: public DefaultAudioOutput{
 	public:
-		using DefaultAudioOuput::DefaultAudioOuput;
+		using DefaultAudioOutput::DefaultAudioOutput;
 		
 		void widget(){
 			if (ImGui::TreeNode("Buzzer")){
@@ -157,10 +189,6 @@ class DefaultAudioModule: public DefaultAudioOuput{
 			this->buzzerFilter=bzf;
 			this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
 		}
-		
-		void setAudioBuffer(AudioBuffer* ab){
-			this->audioBuffer=ab;
-		}
 	private:
 		float buzzerVolumePercentage=100;
 		float speakerVolumePercentage=100;
@@ -169,11 +197,15 @@ class DefaultAudioModule: public DefaultAudioOuput{
 
 class AudioIO{
 	public:
-		DefaultAudioModule defaultAudio=DefaultAudioModule(&audioDevice);
+		DefaultAudioModule defaultAudio=DefaultAudioModule(&audioDevice,1024);
 		RTCAudioModule RTCAudio=RTCAudioModule(&audioDevice,1024);
 		
 		AudioIO(){
-			this->switchToDefault();
+			this->defaultAudio.initDevice(this,this->default_audio_thread_callback);
+			//this->pCLKS==NULL
+		}
+		void Uninit(){
+			ma_device_uninit(&this->audioDevice);
 		}
 		
 		void setClock(Clocks* clk){
@@ -214,7 +246,7 @@ class AudioIO{
 		}
 		
 	private:
-		ma_device audioDevice={0};
+		ma_device audioDevice;//={0};
 		Clocks* pCLKs=NULL;
 		
 		bool RTCSelected=false;

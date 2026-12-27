@@ -9,7 +9,6 @@
 #include "circuit/WatchdogTimer.h"
 #include "circuit/Keyboard.h"
 #include "circuit/clocks.h"
-#include "circuit/AudioBuffer.h"
 #include "circuit/BuzzerFilter.h"
 #include "circuit/SpeakerFilter.h"
 #include "circuit/PhoneLineWirring.h"
@@ -24,6 +23,7 @@
 #include "circuit/DIN5/MinitelNetwork.h"
 #include "circuit/RTC/RTCNetwork.h"
 #include "circuit/VideoInterface.h"
+#include "circuit/AudioInterface.h"
 
 #include "desktop/thread_affinity.h"
 
@@ -43,9 +43,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	Clocks CLKs;
 	
 	VideoInterface vii;
+	AudioInterface aui;
 	
 	PhoneLineWire phoneLine;
-	AudioBuffer ab(1024);
 	BuzzerFilter bzf(3000);
 	SpeakerFilter spkf;
 	
@@ -314,7 +314,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vii](){
+	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vii,&aui](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -378,6 +378,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 				case VIDEO_OUTPUT:
 					vii.setVideoOutput((VideoOutput*)(ms.p));
 					break;
+				case AUDIO_OUTPUT:
+					aui.setAudioOutput((AudioOutput*)(ms.p));
+					break;
 				default:
 					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
 					break;
@@ -407,7 +410,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	CLKs.subscribe9600Hz(CLKTick9600);
 	
-	auto CLKAudio=[&ab,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
+	auto CLKAudio=[&aui,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
 		//reconfigure the circuit if the sample rate change
 		static unsigned long srp=0;
 		if (sr!=srp){
@@ -432,7 +435,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		modem.setRxSample(phoneLine.getModemSample());
 		
 		//process the samples + generate channel specific samples
-		ab.AudioIn(spkf.filter(kb.getSpeakerSample()+kb.getHandsetSample())+bzf.filter(modem.getBuzzerSample(sr)));//TODO: separate volume for handset and speaker / don't hardcode volume for handset when not taken
+		aui.AudioIn(spkf.filter(kb.getSpeakerSample()+kb.getHandsetSample())+bzf.filter(modem.getBuzzerSample(sr)));//TODO: separate volume for handset and speaker / don't hardcode volume for handset when not taken
 		modem.processRxInSample(sr);
 	};
 	CLKs.subscribeAudioSample(std::cref(CLKAudio));
@@ -488,10 +491,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	ms.cmd=CLOCK;
 	p_mb_video->send(&ms);
 	
-	ms.p=(void*)&ab;
-	ms.cmd=AUDIO_BUFFER;
-	p_mb_video->send(&ms);
-	
 	ms.p=(void*)&spkf;
 	ms.cmd=SPEAKER_FILTER;
 	p_mb_video->send(&ms);
@@ -518,5 +517,5 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	//writeM(p_gState->p_thread_mutex,p_gState->eram,eram_cpy,ERAM_SIZE);
 	
 	//signal emulation end
-	p_gState->minitelOn.store(false,std::memory_order_relaxed);
+	p_gState->minitelOn.store(false,std::memory_order_release);
 }

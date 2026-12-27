@@ -28,7 +28,6 @@ enum emulator_video{
 	KEYBOARD,
 	MODEM,
 	CLOCK,
-	AUDIO_BUFFER,
 	SPEAKER_FILTER,
 	BUZZER_FILTER,
 	
@@ -45,6 +44,7 @@ enum video_emulator{
 	RTC_NETWORK_MODULE,
 	RTC_NETWORK_CALL,
 	VIDEO_OUTPUT,
+	AUDIO_OUTPUT,
 	SPECIAL//for testing purpose
 };
 
