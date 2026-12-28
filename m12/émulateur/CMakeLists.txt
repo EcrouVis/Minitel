@@ -80,7 +80,7 @@ if (WIN32)
 	)
 endif()
 if (FORCE_STATIC_LINKING)
-	add_link_options(-static)#could be use as a compiler specific runtime library not found workaround on windows
+	add_link_options(-static)#could be used as a compiler specific runtime library not found workaround on windows
 endif()
 add_compile_options("-march=${CPU_ARCHITECTURE}")
 
@@ -475,45 +475,46 @@ target_sources(m12
 		include
 	FILES
 		include/desktop/data_path.h
-		include/encoding.h
-		include/io/FileAccess.h
-		include/video/FileSelector.h
-		include/FontAwesomeIcon.h
-		include/GlobalState.h
-		include/license.h
-		include/m12_threads.h
-		include/video/MemoryWindow.h
-		include/Parameters.h
-		include/thread_messaging.h
-		include/video/UpdateChecker.h
 		include/desktop/thread_affinity.h
 		include/desktop/window_creation.h
 		include/desktop/check_update.h
+		
+		include/GlobalState.h
+		include/Parameters.h
+		include/license.h
+		include/m12_threads.h
+		include/thread_messaging.h
+		
+		include/encoding.h
+		include/FontAwesomeIcon.h
+		include/video/FileSelector.h
+		include/video/UpdateChecker.h
+		include/video/MemoryWindow.h
 		include/UIStyleColors.h
 		
-		include/circuit/80C32.h
-		include/circuit/BuzzerFilter.h
 		include/circuit/clocks.h
+		include/circuit/80C32.h
 		include/circuit/CPLD.h
 		include/circuit/Keyboard.h
 		include/circuit/Latch.h
-		include/circuit/PhoneLine.h
-		include/circuit/PhoneLineWirring.h
 		include/circuit/ROM_256k.h
-		include/circuit/SpeakerFilter.h
 		include/circuit/SRAM_64k.h
 		include/circuit/TS7514.h
 		include/circuit/TS9347.h
 		include/circuit/WatchdogTimer.h
-		include/circuit/debug/dbg_80C32.h
-		include/circuit/debug/dbg_TS9347.h
-		include/circuit/debug/decomp_m12_rom.h
-		include/circuit/debug/IOLogger.h
+		include/circuit/PhoneLine.h
+		include/circuit/PhoneLineWirring.h
+		include/circuit/BuzzerFilter.h
+		include/circuit/SpeakerFilter.h
 		include/circuit/DIN5/MinitelNetwork.h
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
 		include/circuit/AudioInterface.h
 		include/circuit/VideoInterface.h
+		include/circuit/debug/dbg_80C32.h
+		include/circuit/debug/dbg_TS9347.h
+		include/circuit/debug/decomp_m12_rom.h
+		include/circuit/debug/IOLogger.h
 		
 		include/modules/MinitelNetworkModules.h
 		include/modules/RTCNetworkModules.h
@@ -523,6 +524,7 @@ target_sources(m12
 		include/io/KeyboardInput.h
 		include/io/NotificationServer.h
 		include/io/AudioIO.h
+		include/io/FileAccess.h
 		
 		include/icon/M12_icon_square.png.h
 		

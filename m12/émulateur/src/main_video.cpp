@@ -210,6 +210,7 @@ class M12Window{
 						constexpr char msg[]="config.json est malformé, chargement des parmètres par défaut";
 						getNotificationServer()->notify(msg,ImVec4(1,0,0,1));
 					}
+					this->TTS.Select("0");
 				}
 				else{
 					//UI config
