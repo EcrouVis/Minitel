@@ -14,6 +14,9 @@
 #include "circuit/DIN5/vdt.h"
 #include "encoding.h"
 #include "desktop/thread_affinity.h"
+#include <filesystem>
+#include <ctime>
+#include "desktop/data_path.h"
 
 class SimplifiedMinitelNetworkAppAutoStart: public SimplifiedMinitelNetworkApp{
 	public:
@@ -390,6 +393,7 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 		virtual unsigned char TxPop() override final{
 			std::lock_guard<std::mutex> lock(this->pMQMutex);
 			unsigned char d=this->qTx.front();
+			this->logVDT(d);
 			constexpr unsigned short P=0b0110100110010110;
 			d^=((P>>(d&0x0F))^(P>>(d>>4)))<<7;
 			this->qTx.pop();
@@ -479,6 +483,8 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 			std::atomic_bool upperCase=false;
 			std::atomic_bool cursor=false;
 			
+			std::atomic_bool vdt=false;
+			
 			unsigned char currentLine=0;
 		} parameters;
 		
@@ -503,6 +509,8 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 		unsigned char subState=0;
 		bool PWR=false;
 		
+		FILE* VDTFile=NULL;
+		
 		void forceReset(){
 			std::queue<unsigned char> empty;
 			std::swap(this->qTx,empty);
@@ -512,6 +520,7 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 			this->currentState=this->RESTING;
 			this->disconnect();
 			this->PTout=true;
+			this->saveVDT();
 		}
 		
 		void addCharWsBuffer(){
@@ -642,6 +651,7 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 								char* url=this->getURL();
 								printf("WS: url=%s\n",url);
 								free(url);
+								this->createVDT();
 								this->CONFIGURESendCMD();
 								break;
 							}
@@ -732,6 +742,7 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 					this->PTout=true;
 					this->currentState=this->RESTING;
 					this->subState=0;
+					this->saveVDT();
 				}
 			}
 		}
@@ -1059,6 +1070,33 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 			this->webSocket.stop();
 		}
 		
+		void createVDT(){
+			if (this->parameters.vdt.load(std::memory_order_relaxed)){
+				time_t timestamp=time(NULL);
+				struct tm* pTime=localtime(&timestamp);
+				char filename[80];
+				strftime(filename,80,"%Y-%m-%d_%H_%M_%S.vdt",pTime);
+				std::filesystem::path path=std::filesystem::path(DATA_PATH);
+				path/=std::filesystem::path("Websocket");
+				if (!std::filesystem::is_directory(path)) std::filesystem::create_directories(path);
+				path/=std::filesystem::path(filename);
+				path=path.make_preferred();
+				this->VDTFile=fopen(path.string().c_str(),"w");
+			}
+		}
+		void logVDT(unsigned char d){
+			if (this->VDTFile!=NULL){
+				d&=0x7F;
+				fwrite(&d,sizeof(unsigned char),1,this->VDTFile);
+			}
+		}
+		void saveVDT(){
+			if (this->VDTFile!=NULL){
+				fclose(this->VDTFile);
+				this->VDTFile=NULL;
+			}
+		}
+		
 		void printLineSeparator(unsigned char row){
 			this->moveCursor(row,1);
 			this->print(foreground_color_magenta,sizeof(foreground_color_magenta)/sizeof(foreground_color_magenta[0]));
@@ -1087,7 +1125,7 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 		}
 		
 		void changeSelection(unsigned char line){
-			if (line>8){
+			if (line>9){
 				this->print(bell,sizeof(bell)/sizeof(bell[0]));
 				return;
 			}
@@ -1130,6 +1168,10 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 					break;
 				case 8:
 					this->moveCursor(12,3);
+					this->selectLineDynamic(false);
+					break;
+				case 9:
+					this->moveCursor(13,3);
 					this->selectLineDynamic(false);
 					this->moveCursor(22,17);
 					this->printString("\x1B\x45"" ligne suivante""\x1B\x5A"" ""\x1B\x5D"" Suite  ");
@@ -1178,6 +1220,10 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 					break;
 				case 8:
 					this->moveCursor(12,3);
+					this->selectLineDynamic(true);
+					break;
+				case 9:
+					this->moveCursor(13,3);
 					this->selectLineDynamic(true);
 					this->moveCursor(22,17);
 					this->printString("\x18");
@@ -1296,6 +1342,11 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 			this->selectLineDynamic(false);
 			this->printString("curseur:");
 			this->printString(this->parameters.cursor.load(std::memory_order_relaxed)?"visible":"invisible");
+			
+			this->moveCursor(13,3);
+			this->selectLineDynamic(false);
+			this->printString("journal:");
+			this->printString(this->parameters.vdt.load(std::memory_order_relaxed)?"fichier .vdt":"d""\x19\x42""esactiv""\x19\x42""e");
 			
 			this->printLineSeparator(14);
 			
@@ -1417,6 +1468,14 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 					this->selectLineDynamic(this->parameters.cursor.load(std::memory_order_relaxed));
 					this->printString("visible");
 					break;
+				case 9:
+					this->moveCursor(17,15);
+					this->selectLineDynamic(!this->parameters.vdt.load(std::memory_order_relaxed));
+					this->printString("d""\x19\x42""esactiv""\x19\x42""e");
+					this->moveCursor(18,15);
+					this->selectLineDynamic(this->parameters.vdt.load(std::memory_order_relaxed));
+					this->printString("fichier .vdt");
+					break;
 			}
 			
 		}
@@ -1534,6 +1593,17 @@ class SimplifiedMinitelNetworkAppWebsocket: public SimplifiedMinitelNetworkApp{/
 					this->moveCursor(18,15);
 					this->selectLineDynamic(this->parameters.cursor.load(std::memory_order_relaxed));
 					break;
+				case 9://vdt
+					this->parameters.vdt.store(!this->parameters.vdt.load(std::memory_order_relaxed),std::memory_order_relaxed);
+					this->moveCursor(13,12);
+					this->print(foreground_color_black,sizeof(foreground_color_black)/sizeof(foreground_color_black[0]));
+					this->print(swap_color,sizeof(swap_color)/sizeof(swap_color[0]));
+					this->printString(this->parameters.vdt.load(std::memory_order_relaxed)?"fichier .vdt\x18":"d""\x19\x42""esactiv""\x19\x42""e\x18");
+					this->moveCursor(17,15);
+					this->selectLineDynamic(!this->parameters.vdt.load(std::memory_order_relaxed));
+					this->moveCursor(18,15);
+					this->selectLineDynamic(this->parameters.vdt.load(std::memory_order_relaxed));
+					break;
 			}
 		}
 };
@@ -1588,6 +1658,10 @@ class WebsocketModule: public SimplifiedMinitelNetworkAppWebsocket{
 			if (cJSON_IsBool(param)){
 				this->parameters.cursor.store(cJSON_IsTrue(param),std::memory_order_relaxed);
 			}
+			param=cJSON_GetObjectItemCaseSensitive(config,"vdt");
+			if (cJSON_IsBool(param)){
+				this->parameters.vdt.store(cJSON_IsTrue(param),std::memory_order_relaxed);
+			}
 		}
 		
 		void exportConfig(cJSON* config){
@@ -1602,6 +1676,7 @@ class WebsocketModule: public SimplifiedMinitelNetworkAppWebsocket{
 			cJSON_AddBoolToObject(config,"extended keyboard",this->parameters.extendedKeyboard.load(std::memory_order_relaxed));
 			cJSON_AddBoolToObject(config,"uppercase",this->parameters.upperCase.load(std::memory_order_relaxed));
 			cJSON_AddBoolToObject(config,"cursor",this->parameters.cursor.load(std::memory_order_relaxed));
+			cJSON_AddBoolToObject(config,"vdt",this->parameters.vdt.load(std::memory_order_relaxed));
 		}
 };
 #endif
