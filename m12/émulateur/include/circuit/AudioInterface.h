@@ -2,7 +2,7 @@
 #define AUDIO_INTERFACE_H
 class AudioOutput{
 	public:
-		virtual void AudioIn(float s)=0;
+		virtual void AudioIn(float speaker, float handset, float buzzer)=0;
 };
 
 class AudioInterface{
@@ -10,9 +10,9 @@ class AudioInterface{
 		void setAudioOutput(AudioOutput* ao){
 			this->out=ao;
 		}
-		void AudioIn(float s){
+		void AudioIn(float speaker, float handset, float buzzer){
 			if (this->out!=NULL){
-				this->out->AudioIn(s);
+				this->out->AudioIn(speaker, handset, buzzer);
 			}
 		}
 	private:

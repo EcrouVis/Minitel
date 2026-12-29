@@ -9,8 +9,6 @@
 
 #include "circuit/clocks.h"
 
-#include "circuit/SpeakerFilter.h"
-#include "circuit/BuzzerFilter.h"
 #include "circuit/AudioInterface.h"
 
 #include <cstdlib>
@@ -36,18 +34,32 @@ class DefaultAudioOutput: public AudioOutput{
 			ma_pcm_rb_uninit(&(this->rb));
 		}
 		
-		void AudioIn(float s){
+		void AudioIn(float speaker, float handset, float buzzer){
 			if (ma_pcm_rb_available_write(&(this->rb))!=0){
 				ma_uint32 framesToWrite=1;
 				void* pMappedBuffer;
 				ma_pcm_rb_acquire_write(&(this->rb), &framesToWrite, &pMappedBuffer);
-				*((float*)pMappedBuffer)=s;
+				*((float*)pMappedBuffer)=speaker*this->speakerVolume.load(std::memory_order_relaxed)+
+										 handset*this->handsetVolume.load(std::memory_order_relaxed)+
+										 buzzer*this->buzzerVolume.load(std::memory_order_relaxed);
 				ma_pcm_rb_commit_write(&(this->rb), 1);
 			}
 		}
 		
 		void setVolumeLog(float v){
 			this->volume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
+		}
+		
+		void setSpeakerVolumeLog(float v){
+			this->speakerVolume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
+		}
+		
+		void setHandsetVolumeLog(float v){
+			this->handsetVolume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
+		}
+		
+		void setBuzzerVolumeLog(float v){
+			this->buzzerVolume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
 		}
 		
 		bool initDevice(void* audio_thread_context, void (*audio_thread_callback)(ma_device*, void*, const void*, ma_uint32)){
@@ -96,10 +108,6 @@ class DefaultAudioOutput: public AudioOutput{
 			return framesRemaining;
 		}
 		
-	protected:
-		SpeakerFilter* speakerFilter=NULL;
-		BuzzerFilter* buzzerFilter=NULL;
-		
 	private:
 		ma_device* pAudioDevice;
 		
@@ -107,7 +115,10 @@ class DefaultAudioOutput: public AudioOutput{
 		
 		unsigned long bufferLength;
 		ma_pcm_rb rb;
-		std::atomic<float> volume=1.;
+		std::atomic<float> volume=1.;//unused now / master volume
+		std::atomic<float> speakerVolume=1.;
+		std::atomic<float> handsetVolume=1.;
+		std::atomic<float> buzzerVolume=1.;
 };
 
 class DefaultAudioModule: public DefaultAudioOutput{
@@ -116,27 +127,27 @@ class DefaultAudioModule: public DefaultAudioOutput{
 		
 		void widget(){
 			if (ImGui::TreeNode("Buzzer")){
-				if (this->buzzerFilter!=NULL){
-					ImGui::Text("Volume:");
-					ImGui::Indent();
-					if (ImGui::SliderFloat("##buzzer_volume", &(this->buzzerVolumePercentage), 0., 100., "%.1f%%")) this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
-					ImGui::Unindent();
-				}
+				ImGui::Text("Volume:");
+				ImGui::Indent();
+				if (ImGui::SliderFloat("##buzzer_volume", &(this->buzzerVolumePercentage), 0., 100., "%.1f%%")) this->setBuzzerVolumeLog(this->buzzerVolumePercentage);
+				ImGui::Unindent();
 				ImGui::Checkbox("Afficher une notification lorsque le minitel bip##buzzer",&(this->buzzerNotify));
 				ImGui::TreePop();
 			}
 			
 			if (ImGui::TreeNode("Haut-parleur")){
-				if (this->speakerFilter!=NULL){
-					ImGui::Text("Volume:");
-					ImGui::Indent();
-					if (ImGui::SliderFloat("##speaker_volume", &(this->speakerVolumePercentage), 0., 100., "%.1f%%")) this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
-					ImGui::Unindent();
-				}
+				ImGui::Text("Volume:");
+				ImGui::Indent();
+				if (ImGui::SliderFloat("##speaker_volume", &(this->speakerVolumePercentage), 0., 100., "%.1f%%")) this->setSpeakerVolumeLog(this->speakerVolumePercentage);
+				ImGui::Unindent();
 				ImGui::TreePop();
 			}
 			
 			if (ImGui::TreeNode("Combiné téléphonique")){
+				ImGui::Text("Volume:");
+				ImGui::Indent();
+				if (ImGui::SliderFloat("##handset_volume", &(this->handsetVolumePercentage), 0., 100., "%.1f%%")) this->setHandsetVolumeLog(this->handsetVolumePercentage);
+				ImGui::Unindent();
 				ImGui::TextDisabled("Le microphone n'est pas implémenté");
 				ImGui::TreePop();
 			}
@@ -156,7 +167,7 @@ class DefaultAudioModule: public DefaultAudioOutput{
 			c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"volume");
 			if (cJSON_IsNumber(c_param)){
 				this->buzzerVolumePercentage=c_param->valuedouble;
-				if (this->buzzerFilter!=NULL) this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
+				this->setBuzzerVolumeLog(this->buzzerVolumePercentage);
 			}
 			
 			//Speaker
@@ -164,7 +175,15 @@ class DefaultAudioModule: public DefaultAudioOutput{
 			c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"volume");
 			if (cJSON_IsNumber(c_param)){
 				this->speakerVolumePercentage=c_param->valuedouble;
-				if (this->speakerFilter!=NULL) this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
+				this->setSpeakerVolumeLog(this->speakerVolumePercentage);
+			}
+			
+			//Handset
+			subconfig=cJSON_GetObjectItemCaseSensitive(config,"Handset");
+			c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"volume");
+			if (cJSON_IsNumber(c_param)){
+				this->handsetVolumePercentage=c_param->valuedouble;
+				this->setHandsetVolumeLog(this->speakerVolumePercentage);
 			}
 		}
 		
@@ -178,20 +197,15 @@ class DefaultAudioModule: public DefaultAudioOutput{
 			if (subconfig!=NULL){
 				cJSON_AddNumberToObject(subconfig,"volume",this->speakerVolumePercentage);
 			}
-		}
-		
-		void setSpeakerFilter(SpeakerFilter* spkf){
-			this->speakerFilter=spkf;
-			this->speakerFilter->setVolumeLog(this->speakerVolumePercentage);
-		}
-		
-		void setBuzzerFilter(BuzzerFilter* bzf){
-			this->buzzerFilter=bzf;
-			this->buzzerFilter->setVolumeLog(this->buzzerVolumePercentage);
+			subconfig=cJSON_AddObjectToObject(config,"Handset");
+			if (subconfig!=NULL){
+				cJSON_AddNumberToObject(subconfig,"volume",this->handsetVolumePercentage);
+			}
 		}
 	private:
 		float buzzerVolumePercentage=100;
 		float speakerVolumePercentage=100;
+		float handsetVolumePercentage=100;
 		bool buzzerNotify=true;
 };
 

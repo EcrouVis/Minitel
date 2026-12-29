@@ -10,7 +10,6 @@
 #include "circuit/Keyboard.h"
 #include "circuit/clocks.h"
 #include "circuit/BuzzerFilter.h"
-#include "circuit/SpeakerFilter.h"
 #include "circuit/PhoneLineWirring.h"
 
 #include "circuit/debug/IOLogger.h"
@@ -47,7 +46,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	PhoneLineWire phoneLine;
 	BuzzerFilter bzf(3000);
-	SpeakerFilter spkf;
 	
 	SimplifiedMinitelNetwork smn;
 	RTCNetwork rtcn;
@@ -410,7 +408,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	CLKs.subscribe9600Hz(CLKTick9600);
 	
-	auto CLKAudio=[&aui,&kb,&bzf,&spkf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
+	auto CLKAudio=[&aui,&kb,&bzf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
 		//reconfigure the circuit if the sample rate change
 		static unsigned long srp=0;
 		if (sr!=srp){
@@ -435,7 +433,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		modem.setRxSample(phoneLine.getModemSample());
 		
 		//process the samples + generate channel specific samples
-		aui.AudioIn(spkf.filter(kb.getSpeakerSample()+kb.getHandsetSample())+bzf.filter(modem.getBuzzerSample(sr)));//TODO: separate volume for handset and speaker / don't hardcode volume for handset when not taken
+		aui.AudioIn(kb.getSpeakerSample(),kb.getHandsetSample(),bzf.filter(modem.getBuzzerSample(sr)));
 		modem.processRxInSample(sr);
 	};
 	CLKs.subscribeAudioSample(std::cref(CLKAudio));
@@ -489,14 +487,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	ms.p=(void*)&CLKs;
 	ms.cmd=CLOCK;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&spkf;
-	ms.cmd=SPEAKER_FILTER;
-	p_mb_video->send(&ms);
-	
-	ms.p=(void*)&bzf;
-	ms.cmd=BUZZER_FILTER;
 	p_mb_video->send(&ms);
 	
 	

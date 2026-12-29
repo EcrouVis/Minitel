@@ -8,12 +8,9 @@ class BuzzerFilter{
 		BuzzerFilter(unsigned long Fc){
 			this->Fc=Fc;
 		}
-		void setVolumeLog(float v){
-			this->volume.store((exp(v/100.)-1)/(M_E-1),std::memory_order_relaxed);
-		}
 		float filter(float s){
 			this->lastSample+=this->a*(s-this->lastSample);
-			return this->lastSample*this->volume.load(std::memory_order_relaxed);
+			return this->lastSample;
 		}
 		void setSampleRate(unsigned long Fs){
 			float d=2*M_PI*((float)this->Fc)/((float)Fs);
@@ -23,6 +20,5 @@ class BuzzerFilter{
 		unsigned long Fc;
 		float a=0;
 		float lastSample=0;
-		std::atomic<float> volume=1.;
 };
 #endif

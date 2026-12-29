@@ -9,8 +9,6 @@
 #include "circuit/Keyboard.h"
 #include "circuit/clocks.h"
 
-#include "circuit/SpeakerFilter.h"
-#include "circuit/BuzzerFilter.h"
 #include "circuit/TS7514.h"
 #include "circuit/DIN5/MinitelNetwork.h"
 #include "modules/MinitelNetworkModules.h"
@@ -531,12 +529,6 @@ class M12Window{
 							this->setCharset(this->CHRS.getSelected());
 							break;
 						}
-						case SPEAKER_FILTER:
-							this->Audio.defaultAudio.setSpeakerFilter((SpeakerFilter*)ms.p);
-							break;
-						case BUZZER_FILTER:
-							this->Audio.defaultAudio.setBuzzerFilter((BuzzerFilter*)ms.p);
-							break;
 						case UC:
 						{
 							m80C32* uc=(m80C32*)ms.p;

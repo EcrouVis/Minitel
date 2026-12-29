@@ -505,7 +505,6 @@ target_sources(m12
 		include/circuit/PhoneLine.h
 		include/circuit/PhoneLineWirring.h
 		include/circuit/BuzzerFilter.h
-		include/circuit/SpeakerFilter.h
 		include/circuit/DIN5/MinitelNetwork.h
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
