@@ -215,8 +215,16 @@ class AudioIO{
 		}
 		
 		void resetAudioThread(){
-			if (this->RTCSelected) getNotificationServer()->notify("La sortie audio n'a pas répondu à temps.\nDésactivation forcée de l'interface audio.",ImVec4(1,0,0,1));
-			this->switchToDefault();
+			if (this->RTCSelected){
+				getNotificationServer()->notify("La sortie audio n'a pas répondu à temps.\nDésactivation forcée de l'interface audio.",ImVec4(1,0,0,1));
+				this->switchToDefault();
+			}
+			else{
+				ma_device_state s=ma_device_get_state(&(this->audioDevice));
+				if (s!=ma_device_state_started&&s!=ma_device_state_starting){
+					this->switchToDefault();
+				}
+			}
 		}
 		
 		void checkRTCState(){
