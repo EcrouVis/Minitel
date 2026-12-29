@@ -441,13 +441,7 @@ class ThemeSelector{
 			this->Select(NULL);
 		}
 		void Select(const char* f){
-			if (f==NULL){
-				if (this->FileSelected!=NULL) free(this->FileSelected);
-				this->FileSelected=NULL;
-				//callback
-				this->selectionCallback(this->FileSelected);
-			}
-			else if (this->isCandidate(f)){
+			if (f!=NULL&&this->isCandidate(f)){
 				if (this->FileSelected!=NULL) free(this->FileSelected);
 				this->FileSelected=(char*)malloc(strlen(f)+1);
 				strcpy(this->FileSelected,f);
@@ -618,13 +612,7 @@ class TranslationTableSelector{
 			this->Select(NULL);
 		}
 		void Select(const char* f){
-			if (f==NULL){
-				if (this->FileSelected!=NULL) free(this->FileSelected);
-				this->FileSelected=NULL;
-				//callback
-				this->selectionCallback(this->FileSelected);
-			}
-			else if (this->isCandidate(f)){
+			if (f!=NULL&&this->isCandidate(f)){
 				if (this->FileSelected!=NULL) free(this->FileSelected);
 				this->FileSelected=(char*)malloc(strlen(f)+1);
 				strcpy(this->FileSelected,f);

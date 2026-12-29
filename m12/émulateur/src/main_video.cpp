@@ -160,7 +160,7 @@ class M12Window{
 			
 			//keyboard translation table callback
 			this->TTS.setCallback([this](char* f){
-				if (strcmp(f,this->THMS.Builtin[0])==0) this->keyboardInput.setTranslationTableAZERTY();
+				if (strcmp(f,this->TTS.Builtin[0])==0) this->keyboardInput.setTranslationTableAZERTY();
 				else{
 					FILE *fh=fopen(f,"r");
 					fseek(fh,0,SEEK_END);
@@ -210,7 +210,7 @@ class M12Window{
 						constexpr char msg[]="config.json est malformé, chargement des parmètres par défaut";
 						getNotificationServer()->notify(msg,ImVec4(1,0,0,1));
 					}
-					this->TTS.Select("0");
+					this->TTS.Select(this->TTS.Builtin[0]);
 				}
 				else{
 					//UI config
@@ -236,7 +236,7 @@ class M12Window{
 					
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig2,"translation table");
 					if (cJSON_IsString(c_param)) this->TTS.Select(c_param->valuestring);
-					else this->TTS.Select("0");
+					else this->TTS.Select(this->TTS.Builtin[0]);
 					
 					this->keyboardIndicator.importConfig(subconfig2);
 					
@@ -304,6 +304,9 @@ class M12Window{
 					this->updateChecker.importConfig(subconfig);
 				}
 			}
+			else{
+				this->TTS.Select(this->TTS.Builtin[0]);
+			}
 			
 			
 			//glfw
@@ -361,6 +364,7 @@ class M12Window{
 			
 			cJSON* theme=cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"UI"),"theme");
 			if (cJSON_IsString(theme)) this->THMS.Select(theme->valuestring);
+			else this->THMS.Select(this->THMS.Builtin[0]);
 			ImGuiStyle& style=ImGui::GetStyle();
 			style.FontScaleDpi=fontDPI;
 			style.WindowRounding=2;

@@ -1617,6 +1617,12 @@ class WebsocketModule: public SimplifiedMinitelNetworkAppWebsocket{
 				ImGui::Text("Arrêt du service: Shift+Connexion/Fin x2");
 				ImGui::TextDisabled("Certaines associations de paramètres peuvent ne pas être interprétés par le minitel.");
 				ImGui::TextDisabled("Les Websockets sécurisés (wss) sont aussi pris en charge.");
+				
+				std::filesystem::path path=std::filesystem::path(DATA_PATH);
+				path/=std::filesystem::path("Websocket");
+				path=path.make_preferred();
+				ImGui::TextLinkOpenURL("Ouvrir le dossier des enregistrements vidéotex",std::filesystem::absolute(path).string().c_str());
+				
 				ImGui::TreePop();
 			}
 		}

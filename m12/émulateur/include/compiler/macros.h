@@ -29,4 +29,10 @@
 #define M12_SSE1
 #endif
 
+#ifdef _MSC_VER
+#define M12_EXPORT __declspec(dllexport)
+#elif defined(__GNUC__)||defined(__clang__)
+#define M12_EXPORT __attribute__((visibility("default")))
+#endif
+
 #endif
