@@ -115,7 +115,7 @@ class m80C32{
 	
 		std::atomic_uchar iRAM[IRAM_SIZE];
 		std::atomic_uint last_memory_operation;
-		std::atomic_uchar SFR[SFR_SIZE];
+		std::atomic_uchar SFR[SFR_SIZE]={0xFF};
 		unsigned char PX_out[4];
 		unsigned char P3_out_alt=0xFF;
 		unsigned char SBUF_out;
@@ -123,8 +123,6 @@ class m80C32{
 		bool TEN=false;
 		
 		m80C32();
-		
-		//static void bitaddress2address(unsigned char*,unsigned char*);
 		
 		static constexpr unsigned char getBitMask(unsigned char);
 		static constexpr unsigned char getBitDirectAddress(unsigned char);

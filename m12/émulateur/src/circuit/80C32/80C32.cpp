@@ -5,32 +5,12 @@
 #include <iostream>
 
 m80C32::m80C32(){
-	for (int i=0;i<SFR_SIZE;i++){
-		this->SFR[i].store(0xFF,std::memory_order_relaxed);
-	}
 	this->Reset();
-	auto vc=[](unsigned char d){};
-	auto vb=[](bool b){};
-	this->sendP0=vc;
-	this->sendP1=vc;
-	this->sendP2=vc;
-	this->sendP3=vc;
-	this->sendALE=vb;
-	this->sendnPSEN=vb;
 }
 
 /*
 =============== Helpers ===============
-*/		
-/*void m80C32::bitaddress2address(unsigned char* address, unsigned char* bit){
-	*bit=(*address)&0x07;
-	if ((bool)((*address)&0x80)){
-		*address=(*address)&0xF8;
-	}
-	else{
-		*address=0x20+((*address)>>3);
-	}
-}*/
+*/
 bool m80C32::getBitIn(unsigned char address){
 	/*unsigned char bit;
 	this->bitaddress2address(&address,&bit);
@@ -88,42 +68,6 @@ unsigned char m80C32::getRAMByte(unsigned char address){
 }
 
 unsigned char m80C32::getSFRByteOut(unsigned char address){
-	/*switch (address){
-		case P0:
-			return this->PX_out[0];
-		case P1:
-			return this->PX_out[1];
-		case P2:
-			return this->PX_out[2];
-		case P3:
-			return this->PX_out[3];
-		case ACC:
-		case IE:
-		case IP:
-		case PCON:
-		case SBUF:
-		case B:
-		case DPH:
-		case DPL:
-		case PSW:
-		case RCAP2H:
-		case RCAP2L:
-		case SCON:
-		case SP:
-		case TCON:
-		case T2CON:
-		case TH0:
-		case TH1:
-		case TH2:
-		case TL0:
-		case TL1:
-		case TL2:
-		case TMOD:
-			return this->SFR[address&0x7F].load(std::memory_order_relaxed);
-		default:
-			//printf("read sfr out %02X\n",address);
-			return 0xFF;
-	}*/
 	switch (address){
 		case P0:
 			return this->PX_out[0];
@@ -250,17 +194,6 @@ void m80C32::PXChangeIn(unsigned char x,unsigned char d){
 	this->checkPortChangeConsequences(x,v^d);
 	
 }
-/*void m80C32::PXYChangeIn(unsigned char x,unsigned char y,bool b){
-	const unsigned char ax[4]={this->P0,this->P1,this->P2,this->P3};
-	x=ax[x];
-	y=y&0x07;
-	y=1<<y;
-	unsigned char v=this->getSFRByteIn(x);//this->SFR[x&0x7F];
-	unsigned char d=(v&(~y))|(b?y:0);
-	this->SFR[x&0x7F].store(d,std::memory_order_relaxed);//don't trigger infinite loop + don't write to TX_out
-	this->checkPortChangeConsequences(x,v^d);
-	
-}*/
 void m80C32::checkPortChangeConsequences(unsigned char a,unsigned char mask){
 	if (a==this->P3){
 		mask=mask&(~this->getSFRByteIn(a));//port fall mask
@@ -360,8 +293,6 @@ void m80C32::Reset(){
 	this->setSFRByte(this->PCON,this->getSFRByteIn(this->PCON)&(~((1<<this->PD)|(1<<this->IDL))));
 	
 	//reset pins
-	/*(*this->sendALE)(true);
-	(*this->sendnPSEN)(true);*/
 	this->sendALE(true);
 	this->sendnPSEN(true);
 	
@@ -390,8 +321,6 @@ void m80C32::Idle(){
 	this->sendnPSEN(true);
 }
 void m80C32::PowerDown(){
-	/*(*this->sendALE)(false);
-	(*this->sendnPSEN)(false);*/
 	this->sendALE(false);
 	this->sendnPSEN(false);
 }
@@ -717,27 +646,19 @@ void m80C32::updateTX(){
 			if (this->TX_bit>=n_bit*4) this->TX_bit=0;
 			switch (this->TX_bit>>2){
 				case 0:
-					//(*this->sendTxD)(false);
-					//this->sendTxD(false);
 					this->P3_out_alt&=~0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
 					break;
 				case 10:
-					//(*this->sendTxD)((bool)(this->PX_out[3]&0x02));
-					//this->sendTxD((bool)(this->PX_out[3]&0x02));
 					this->P3_out_alt|=0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
 					break;
 				case 9:
-					//(*this->sendTxD)(this->getBitIn(this->TB8)&&((bool)(this->PX_out[3]&0x02)));
-					//this->sendTxD(this->getBitIn(this->TB8)&&((bool)(this->PX_out[3]&0x02)));
 					if (this->getBitIn(this->TB8)) this->P3_out_alt|=0x02;
 					else this->P3_out_alt&=~0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
 					break;
 				default:
-					//(*this->sendTxD)(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x02)));
-					//this->sendTxD(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x02)));
 					if ((bool)(this->SBUF_out&0x01)) this->P3_out_alt|=0x02;
 					else this->P3_out_alt&=~0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
@@ -751,20 +672,14 @@ void m80C32::updateTX(){
 			if (this->TX_bit>=n_bit*4) this->TX_bit=0;
 			switch (this->TX_bit>>2){
 				case 0:
-					//(*this->sendTxD)(false);
-					//this->sendTxD(false);
 					this->P3_out_alt&=~0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
 					break;
 				case 9:
-					//(*this->sendTxD)((bool)(this->PX_out[3]&0x02));
-					//this->sendTxD((bool)(this->PX_out[3]&0x02));
 					this->P3_out_alt|=0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
 					break;
 				default:
-					//(*this->sendTxD)(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x02)));
-					//this->sendTxD(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x02)));
 					if ((bool)(this->SBUF_out&0x01)) this->P3_out_alt|=0x02;
 					else this->P3_out_alt&=~0x02;
 					this->sendP3(this->PX_out[3]&this->P3_out_alt);
@@ -776,11 +691,6 @@ void m80C32::updateTX(){
 		n_bit=8;
 		if (this->TX_bit>=n_bit*4) this->TX_bit=0;
 		if ((this->TX_bit&0x03)==0){
-			//(*this->sendRxD)(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x01)));
-			//this->sendRxD(((bool)(this->SBUF_out&0x01))&&((bool)(this->PX_out[3]&0x01)));
-			//this->setBitIn(this->RxD,(bool)(this->SBUF_out&0x01));
-			//(*this->sendTxD)((bool)(this->PX_out[3]&0x02));
-			//this->sendTxD((bool)(this->PX_out[3]&0x02));
 			if ((bool)(this->SBUF_out&0x01)) this->P3_out_alt|=0x01;
 			else this->P3_out_alt&=~0x01;
 			this->P3_out_alt&=~0x02;
@@ -788,10 +698,8 @@ void m80C32::updateTX(){
 			this->SBUF_out=this->SBUF_out>>1;
 		}
 		else if ((this->TX_bit&0x03)==2){
-			//(*this->sendTxD)(false);
-			//this->sendTxD(false);
 			this->P3_out_alt|=0x02;
-			this->sendP3(this->PX_out[3]&this->P3_out_alt);//this->sendP3(this->getSFRByteIn(this->P3)&this->P3_out_alt);
+			this->sendP3(this->PX_out[3]&this->P3_out_alt);
 		}
 	}
 	this->TX_bit++;
@@ -799,10 +707,6 @@ void m80C32::updateTX(){
 	this->TX_bit=0;
 	this->TEN=false;
 	this->setBitIn(this->TI,true);
-	/*(*this->sendTxD)((bool)(this->PX_out[3]&0x02));
-	(*this->sendRxD)((bool)(this->PX_out[3]&0x01));*/
-	//this->sendTxD((bool)(this->PX_out[3]&0x02));
-	//this->sendRxD((bool)(this->PX_out[3]&0x01));
 	this->P3_out_alt|=0x03;
 	this->sendP3(this->PX_out[3]&this->P3_out_alt);
 }
@@ -864,50 +768,6 @@ void m80C32::checkInterrupts(){
 				this->setSFRByte(this->PCON,this->getSFRByteIn(this->PCON)&(~(1<<this->IDL)));
 			}
 		}
-		
-		/*for(int i=0;i<8;i++){
-			unsigned char mask=1<<i;
-			if ((this->interrupt_level&mask)!=0) break;
-			if ((interrupt_signal&mask)!=0){
-				//this->i_cycle_n=this->i_cycle[0x12];
-				this->instruction[0]=0x12;
-				this->instruction[1]=0x00;
-				switch (i){
-					case 0:
-						if (this->getBitIn(this->IT0)){
-							this->setBitIn(this->IE0,false);//clear when falling edge
-						}
-						this->instruction[2]=0x03;
-						break;
-					case 1:
-						this->setBitIn(this->TF0,false);
-						this->instruction[2]=0x0B;
-						break;
-					case 2:
-						if (this->getBitIn(this->IT1)){
-							this->setBitIn(this->IE1,false);
-						}
-						this->instruction[2]=0x13;
-						break;
-					case 3:
-						this->setBitIn(this->TF1,false);
-						this->instruction[2]=0x1B;
-						break;
-					case 4:
-						this->instruction[2]=0x23;
-						break;
-					case 5:
-						this->instruction[2]=0x2B;
-						break;
-				}
-				this->i_part_n=this->i_length[0x12];//3;
-				this->i_cycle_n=0;
-				this->interrupt_level|=mask;
-				this->setSFRByte(this->PCON,this->getSFRByteIn(this->PCON)&(~(1<<this->IDL)));
-				//printf("interrupt!!!\n");
-				break;
-			}
-		}*/
 	}
 	this->interrupt_change=false;
 }
@@ -927,16 +787,11 @@ void m80C32::decreaseInterruptLevel(){
 =============== ALU ===============
 */
 void m80C32::nextCycleALU(){
-	/*if (this->i_cycle_n>=this->i_cycle[this->instruction[0]]){
-		this->i_cycle_n=0;
-		this->i_part_n=0;
-	}*/
 	unsigned char external_rw_action=2;
 	this->i_cycle_n++;
 	
 	if (this->i_part_n<this->i_length[this->instruction[0]]){//not interrupt
 		do{
-			//printf("PC 0x%04X %02X\n",this->PC,this->PX_out[3]);
 			this->sendP0((unsigned char)(this->PC&0xFF));
 			this->sendP2((unsigned char)(this->PC>>8));
 			this->sendALE(false);
@@ -1324,7 +1179,6 @@ void m80C32::execInstruction(){
 	this->debug_signal_alu_after_exec();
 }
 void m80C32::ACALL(unsigned short addr11){
-	//printf("ACALL\n");
 	unsigned char sp=this->getSFRByteIn(this->SP)+1;
 	this->setRAMByte(sp,(unsigned char)(this->PC&0xFF));
 	sp++;
@@ -1334,7 +1188,6 @@ void m80C32::ACALL(unsigned short addr11){
 	this->PC|=addr11;
 }
 void m80C32::ADD_A(unsigned char d){
-	//printf("ADD\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	unsigned short r=(a&0x0F)+(d&0x0F);
 	this->setBitIn(this->AC,r&0x10);
@@ -1347,7 +1200,6 @@ void m80C32::ADD_A(unsigned char d){
 	this->setSFRByte(this->ACC,(unsigned char)r);
 }
 void m80C32::ADDC_A(unsigned char d){
-	//printf("ADDC\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	unsigned short r=(a&0x0F)+(d&0x0F);
 	if (this->getBitIn(this->CY)) r++;
@@ -1361,43 +1213,34 @@ void m80C32::ADDC_A(unsigned char d){
 	this->setSFRByte(this->ACC,(unsigned char)r);
 }
 void m80C32::AJMP(unsigned short addr11){
-	//printf("AJMP\n");
 	this->PC&=0xF800;
 	this->PC|=addr11;
 }
 unsigned char m80C32::ANL(unsigned char d1,unsigned char d2){
-	//printf("ANL\n");
 	return d1&d2;
 }
 void m80C32::ANL_C(bool b){
-	//printf("ANL C\n");
 	if (!b) this->setBitIn(this->CY,false);
 }
 void m80C32::CJNE(unsigned char d1,unsigned char d2,signed char rel){
-	//printf("CJNE\n");
 	this->setBitIn(this->CY,d1<d2);
 	if (d1!=d2){
 		this->PC+=rel;
 	}
 }
 void m80C32::CLR_A(){
-	//printf("CLRa\n");
 	this->setSFRByte(this->ACC,0);
 }
 unsigned char m80C32::CLR_bit(unsigned char d,unsigned char m){
-	//printf("CLRb\n");
 	return d&(~m);
 }
 void m80C32::CPL_A(){
-	//printf("CPLa\n");
 	this->setSFRByte(this->ACC,~(this->getSFRByteIn(this->ACC)));
 }
 unsigned char m80C32::CPL_bit(unsigned char d,unsigned char m){
-	//printf("CPLb\n");
 	return d^m;
 }
 void m80C32::DA(){
-	//printf("DA\n");
 	unsigned short a=(unsigned short)this->getSFRByteIn(this->ACC);
 	if (this->getBitIn(this->AC)||(a&0x0F)>9){
 		a+=0x06;
@@ -1409,11 +1252,9 @@ void m80C32::DA(){
 	this->setSFRByte(this->ACC,(unsigned char)a);
 }
 unsigned char m80C32::DEC(unsigned char d){
-	//printf("DEC\n");
 	return d-1;
 }
 void m80C32::DIV(){
-	//printf("DIV\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	unsigned char b=this->getSFRByteIn(this->B);
 	this->setBitIn(this->CY,false);
@@ -1427,7 +1268,6 @@ void m80C32::DIV(){
 	}
 }
 unsigned char m80C32::DJNZ(unsigned char d,signed char rel){
-	//printf("DJNZ\n");
 	d--;
 	if (d!=0){
 		this->PC+=rel;
@@ -1435,22 +1275,18 @@ unsigned char m80C32::DJNZ(unsigned char d,signed char rel){
 	return d;
 }
 unsigned char m80C32::INC(unsigned char d){
-	//printf("INC\n");
 	return d+1;
 }
 void m80C32::INC_DPTR(){
-	//printf("INCdptr\n");
 	unsigned short dptr=((unsigned short)this->getSFRByteIn(this->DPL))|(((unsigned short)this->getSFRByteIn(this->DPH))<<8);
 	dptr++;
 	this->setSFRByte(this->DPL,(unsigned char)(dptr&0xFF));
 	this->setSFRByte(this->DPH,(unsigned char)(dptr>>8));
 }
 void m80C32::JB(unsigned char d,unsigned char m,signed char rel){
-	//printf("JB\n");
 	if ((bool)(d&m)) this->PC+=rel;
 }
 unsigned char m80C32::JBC(unsigned char d,unsigned char m,signed char rel){
-	//printf("JBC\n");
 	if ((bool)(d&m)){
 		this->PC+=rel;
 		return d&(~m);
@@ -1460,33 +1296,26 @@ unsigned char m80C32::JBC(unsigned char d,unsigned char m,signed char rel){
 	}
 }
 void m80C32::JC(signed char rel){
-	//printf("JC\n");
 	if (this->getBitIn(this->CY))this->PC+=rel;
 }
 void m80C32::JMP(){
-	//printf("JMP\n");
 	unsigned short dptr=((unsigned short)this->getSFRByteIn(this->DPL))|(((unsigned short)this->getSFRByteIn(this->DPH))<<8);
 	dptr+=(unsigned short)this->getSFRByteIn(this->ACC);
 	this->PC=dptr;
 }
 void m80C32::JNB(unsigned char d,unsigned char m,signed char rel){
-	//printf("JNB\n");
 	if (!(bool)(d&m)) this->PC+=rel;
 }
 void m80C32::JNC(signed char rel){
-	//printf("JNC\n");
 	if (!this->getBitIn(this->CY))this->PC+=rel;
 }
 void m80C32::JNZ(signed char rel){
-	//printf("JNZ\n");
 	if (this->getSFRByteIn(this->ACC)!=0)this->PC+=rel;
 }
 void m80C32::JZ(signed char rel){
-	//printf("JZ\n");
 	if (this->getSFRByteIn(this->ACC)==0)this->PC+=rel;
 }
 void m80C32::LCALL(unsigned short addr16){
-	//printf("LCALL\n");
 	unsigned char sp=this->getSFRByteIn(this->SP)+1;
 	this->setRAMByte(sp,(unsigned char)(this->PC&0xFF));
 	sp++;
@@ -1495,14 +1324,12 @@ void m80C32::LCALL(unsigned short addr16){
 	this->PC=addr16;
 }
 void m80C32::LJMP(unsigned short addr16){
-	//printf("LJMP\n");
 	this->PC=addr16;
 }
 //MOV
 //MOV bit
 //MOV DPTR
 void m80C32::MOVC(unsigned short ptr){
-	//printf("MOVC\n");
 	ptr+=this->getSFRByteIn(this->ACC);
 	this->sendP0((unsigned char)(ptr&0xFF));
 	this->sendP2((unsigned char)(ptr>>8));
@@ -1515,7 +1342,6 @@ void m80C32::MOVC(unsigned short ptr){
 	this->sendP2(this->PX_out[2]);
 }
 void m80C32::MOVX_I(unsigned char a){//8 bit address
-	//printf("MOVXin 8bit\n");
 	this->sendP0(a);
 	this->sendALE(false);
 	this->sendP3(((this->PX_out[3]&0x3F)|0x40)&this->P3_out_alt);
@@ -1523,10 +1349,8 @@ void m80C32::MOVX_I(unsigned char a){//8 bit address
 	this->sendP3(this->PX_out[3]&this->P3_out_alt);
 	this->sendALE(true);
 	this->sendP0(this->PX_out[0]);
-	//printf("in ic 8bits %02X %02X\n",a,this->getSFRByteIn(this->ACC));
 }
 void m80C32::MOVX_I(unsigned short a){//16 bit address
-	//printf("MOVXin 16bit\n");
 	this->sendP0((unsigned char)(a&0xFF));
 	this->sendP2((unsigned char)(a>>8));
 	this->sendALE(false);
@@ -1536,11 +1360,8 @@ void m80C32::MOVX_I(unsigned short a){//16 bit address
 	this->sendALE(true);
 	this->sendP0(this->PX_out[0]);
 	this->sendP2(this->PX_out[2]);
-	//printf("in ic 16bits %02X %02X\n",a,this->getSFRByteIn(this->ACC));
 }
 void m80C32::MOVX_O(unsigned char a){//8 bit address
-	//printf("MOVXout 8bit\n");
-	//printf("out ic 8bits %02X %02X\n",a,this->getSFRByteIn(this->ACC));
 	this->sendP0(a);
 	this->sendALE(false);
 	this->sendP0(this->getSFRByteIn(this->ACC));
@@ -1550,8 +1371,6 @@ void m80C32::MOVX_O(unsigned char a){//8 bit address
 	this->sendP0(this->PX_out[0]);
 }
 void m80C32::MOVX_O(unsigned short a){//16 bit address
-	//printf("MOVXout 16bit\n");
-	//printf("out ic 16bits %04X %02X\n",a,this->getSFRByteIn(this->ACC));
 	this->sendP0((unsigned char)(a&0xFF));
 	this->sendP2((unsigned char)(a>>8));
 	this->sendALE(false);
@@ -1563,7 +1382,6 @@ void m80C32::MOVX_O(unsigned short a){//16 bit address
 	this->sendP2(this->PX_out[2]);
 }
 void m80C32::MUL(){
-	//printf("MUL\n");
 	unsigned short ab=((unsigned short)this->getSFRByteIn(this->ACC))*((unsigned short)this->getSFRByteIn(this->B));
 	this->setSFRByte(this->ACC,(unsigned char)(ab&0xFF));
 	this->setSFRByte(this->B,(unsigned char)(ab>>8));
@@ -1572,15 +1390,12 @@ void m80C32::MUL(){
 }
 //NOP
 unsigned char m80C32::ORL(unsigned char d1,unsigned char d2){
-	//printf("ORL\n");
 	return d1|d2;
 }
 void m80C32::ORL_C(bool b){
-	//printf("ORLcy\n");
 	if (b) this->setBitIn(this->CY,true);
 }
 unsigned char m80C32::POP(){
-	//printf("POP\n");
 	unsigned char sp=this->getSFRByteIn(this->SP);
 	unsigned char d=this->getRAMByte(sp);
 	sp--;
@@ -1588,14 +1403,12 @@ unsigned char m80C32::POP(){
 	return d;
 }
 void m80C32::PUSH(unsigned char d){
-	//printf("PUSH\n");
 	unsigned char sp=this->getSFRByteIn(this->SP);
 	sp++;
 	this->setRAMByte(sp,d);
 	this->setSFRByte(this->SP,sp);
 }
 void m80C32::RET(){
-	//printf("RET\n");
 	unsigned char sp=this->getSFRByteIn(this->SP);
 	unsigned short ptr=(unsigned short)this->getRAMByte(sp);
 	sp--;
@@ -1605,8 +1418,6 @@ void m80C32::RET(){
 	this->PC=ptr;
 }
 void m80C32::RETI(){
-	//printf("RETI\n");
-	//////////////////////////////////////////////////////////////////////////////////////
 	this->decreaseInterruptLevel();
 	unsigned char sp=this->getSFRByteIn(this->SP);
 	unsigned short ptr=(unsigned short)this->getRAMByte(sp);
@@ -1617,13 +1428,11 @@ void m80C32::RETI(){
 	this->PC=ptr;
 }
 void m80C32::RL(){
-	//printf("RL\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	a=(a<<1)|(a>>7);
 	this->setSFRByte(this->ACC,a);
 }
 void m80C32::RLC(){
-	//printf("RLC\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	bool b=this->getBitIn(this->CY);
 	this->setBitIn(this->CY,(bool)(a>>7));
@@ -1631,13 +1440,11 @@ void m80C32::RLC(){
 	this->setSFRByte(this->ACC,a);
 }
 void m80C32::RR(){
-	//printf("RR\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	a=(a>>1)|(a<<7);
 	this->setSFRByte(this->ACC,a);
 }
 void m80C32::RRC(){
-	//printf("RRC\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	bool b=this->getBitIn(this->CY);
 	this->setBitIn(this->CY,(bool)(a&0x01));
@@ -1646,11 +1453,9 @@ void m80C32::RRC(){
 }
 //SETB
 void m80C32::SJMP(signed char rel){
-	//printf("SJMP\n");
 	this->PC+=rel;
 }
 void m80C32::SUBB(unsigned char d){////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	//printf("SUBB\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	bool c=this->getBitIn(this->CY);
 	unsigned short r=(a&0x0F)-(d&0x0F)-(c?1:0);
@@ -1664,24 +1469,20 @@ void m80C32::SUBB(unsigned char d){/////////////////////////////////////////////
 	this->setSFRByte(this->ACC,(unsigned char)r);
 }
 void m80C32::SWAP(){
-	//printf("SWAP\n");
 	unsigned char a=this->getSFRByteIn(this->ACC);
 	a=(a>>4)|(a<<4);
 	this->setSFRByte(this->ACC,a);
 }
 unsigned char m80C32::XCH(unsigned char d){
-	//printf("XCH\n");
 	unsigned char d2=this->getSFRByteIn(this->ACC);
 	this->setSFRByte(this->ACC,d);
 	return d2;
 }
 unsigned char m80C32::XCHD(unsigned char d){
-	//printf("XCHD\n");
 	unsigned char d2=this->getSFRByteIn(this->ACC);
-	this->setSFRByte(this->ACC,(d2&0xF0)|(d&0x0F));//getCharIn???
+	this->setSFRByte(this->ACC,(d2&0xF0)|(d&0x0F));
 	return (d&0xF0)|(d2&0x0F);
 }
 unsigned char m80C32::XRL(unsigned char d1,unsigned char d2){
-	//printf("XRL\n");
 	return d1^d2;
 }
