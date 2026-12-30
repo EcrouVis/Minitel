@@ -41,8 +41,8 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	Keyboard kb;
 	Clocks CLKs;
 	
-	VideoInterface vii;
-	AudioInterface aui;
+	VideoOutput* vio;
+	AudioOutput* auo;
 	
 	PhoneLineWire phoneLine;
 	BuzzerFilter bzf(3000);
@@ -194,7 +194,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	bool kb_s1=false;
 	bool kb_s2=false;
 	
-	auto CPLDIObus=[&modem,&wt,&kb,&kb_s1,&kb_s2,&smn,&phoneLine,&vii](unsigned char d){
+	auto CPLDIObus=[&modem,&wt,&kb,&kb_s1,&kb_s2,&smn,&phoneLine,&vio](unsigned char d){
 		modem.MCnBCChangeIn((bool)(d&1));
 		modem.MODEMnDTMFChangeIn((bool)(d&2));
 		kb_s1=(bool)(d&4);
@@ -210,7 +210,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 			//else printf("modem disconnected\n");
 		}
 		//0x20->crt power
-		vii.PowerChangeIn((bool)(d&0x20));
+		if (vio!=NULL) vio->PowerChangeIn((bool)(d&0x20));
 		//0x40->din power - not used in the emulator
 		smn.PWRChangeIn((bool)(d&0x40));
 		//0x80->minitel memory access? - not wired
@@ -265,8 +265,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	cpld.subscribeSerial(KeyboardSerialIn);
 	
-	auto CRTVideoIn=[&vii](unsigned char* v){
-		return vii.VideoChangeIn(v);
+	auto CRTVideoIn=[&vio](unsigned char* v){
+		if (vio!=NULL) v=vio->VideoChangeIn(v);
+		return v;
 	};
 	video.subscribeVideo(CRTVideoIn);
 	
@@ -312,7 +313,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vii,&aui](){
+	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vio,&auo](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -374,10 +375,10 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					rtcn.requestPhoneLine((RTCService*)(ms.p));
 					break;
 				case VIDEO_OUTPUT:
-					vii.setVideoOutput((VideoOutput*)(ms.p));
+					vio=(VideoOutput*)(ms.p);
 					break;
 				case AUDIO_OUTPUT:
-					aui.setAudioOutput((AudioOutput*)(ms.p));
+					auo=(AudioOutput*)(ms.p);
 					break;
 				default:
 					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
@@ -408,7 +409,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	CLKs.subscribe9600Hz(CLKTick9600);
 	
-	auto CLKAudio=[&aui,&kb,&bzf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
+	auto CLKAudio=[&auo,&kb,&bzf,&modem,&rtcn,&phoneLine](unsigned long sr){//audio processing callback
 		//reconfigure the circuit if the sample rate change
 		static unsigned long srp=0;
 		if (sr!=srp){
@@ -433,7 +434,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		modem.setRxSample(phoneLine.getModemSample());
 		
 		//process the samples + generate channel specific samples
-		aui.AudioIn(kb.getSpeakerSample(),kb.getHandsetSample(),bzf.filter(modem.getBuzzerSample(sr)));
+		if (auo!=NULL) auo->AudioIn(kb.getSpeakerSample(),kb.getHandsetSample(),bzf.filter(modem.getBuzzerSample(sr)));
 		modem.processRxInSample(sr);
 	};
 	CLKs.subscribeAudioSample(std::cref(CLKAudio));
