@@ -731,6 +731,13 @@ class M12Window{
 				bool sbs=this->PARAMETERS.p_gState->stepByStep.load(std::memory_order_relaxed);
 				ImGui::Checkbox("Pauser l'exécution",&sbs);
 				this->PARAMETERS.p_gState->stepByStep.store(sbs,std::memory_order_relaxed);
+				if (sbs){
+					if(ImGui::Button("Instruction suivante")){
+						thread_message ms;
+						ms.cmd=EMU_NEXT_STEP;
+						this->p_mb_circuit->send(&ms);
+					}
+				}
 				ImGui::SeparatorText("Emulateur");
 				ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(0.8,0,0,1));
 				ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,0,0,1));
@@ -924,7 +931,7 @@ class M12Window{
 						if(ImGui::Button("Instruction suivante")){
 							thread_message ms;
 							ms.cmd=EMU_NEXT_STEP;
-							p_mb_circuit->send(&ms);
+							this->p_mb_circuit->send(&ms);
 						}
 						ImGui::Unindent();
 					}
