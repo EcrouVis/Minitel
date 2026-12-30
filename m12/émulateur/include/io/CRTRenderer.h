@@ -18,7 +18,8 @@ class VideoBuffer: public VideoOutput{
 	public:
 		unsigned char* VideoChangeIn(unsigned char* v) override final{
 			if (memcmp(this->pFrameRead,v,VIDEO_FRAME_SIZE)){
-				v=this->pFrameRead.exchange(v,std::memory_order_release);
+				v=this->pFrameRead.exchange(v,std::memory_order_relaxed);
+				this->newFrame.store(true,std::memory_order_release);
 				glfwPostEmptyEvent();
 			}
 			return v;
@@ -28,8 +29,9 @@ class VideoBuffer: public VideoOutput{
 		}
 		
 		unsigned char* getVideoFrame(unsigned char* v){
-			v=this->pFrameRead.exchange(v,std::memory_order_acquire);
-			
+			if (this->newFrame.exchange(false,std::memory_order_acquire)){
+				v=this->pFrameRead.exchange(v,std::memory_order_relaxed);
+			}
 			if (!this->power.load(std::memory_order_relaxed)) memset(v,0,VIDEO_FRAME_SIZE*sizeof(unsigned char));
 			return v;
 		}
@@ -38,6 +40,7 @@ class VideoBuffer: public VideoOutput{
 		std::atomic<unsigned char*> pFrameRead=frame;
 		
 		std::atomic_bool power=false;
+		std::atomic_bool newFrame=false;
 		
 };
 
