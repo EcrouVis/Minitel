@@ -17,7 +17,7 @@ class SRAM_64k{
 		void copy(unsigned char* array);
 		void set(unsigned char* array);
 		
-		std::atomic_uchar RAM[ERAM_SIZE];
+		unsigned char RAM[ERAM_SIZE];
 		std::atomic_uint last_memory_operation;
 		
 		

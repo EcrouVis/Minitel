@@ -9,7 +9,7 @@ char printable_ascii(char x){
 const char* nibble_table="0123456789ABCDEF";
 
 void memoryWindow(const char* w_title,imguiMemoryView* memView){
-	std::atomic_uchar* p_mem=memView->mem;
+	unsigned char* p_mem=memView->mem;
 	int m_len=memView->mem_size;
 	std::atomic_uint* mem_op=memView->op;
 	
@@ -93,7 +93,7 @@ void memoryWindow(const char* w_title,imguiMemoryView* memView){
 				for (int j=0;j<16;j++){
 					if (i*16+j<m_len){
 						ImGui::TableSetColumnIndex(j+1);
-						unsigned char c=p_mem[i*16+j].load(std::memory_order_relaxed);
+						unsigned char c=p_mem[i*16+j];
 						const char hx[3]={nibble_table[c>>4],nibble_table[c&0x0F],0};
 						if (((unsigned int)i*16+j)==addr&&mem_op!=NULL)ImGui::TextColored(RW?ImVec4(1,0,0,1):ImVec4(0,1,0,1),"%s",hx);
 						else ImGui::Text("%s",hx);

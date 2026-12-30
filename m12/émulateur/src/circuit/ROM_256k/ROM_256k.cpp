@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "circuit/ROM_256k.h"
+#include <cstring>
 
 void ROM_256k::ALChangeIn(unsigned char a){
 	this->address&=0x0003FF00;
@@ -32,13 +33,11 @@ void ROM_256k::subscribeD(std::function<void(unsigned char)> f){
 void ROM_256k::updateState(){
 	if (!this->nG){
 		//(*(this->sendD))(this->eROM[this->address].load(std::memory_order_relaxed));
-		this->sendD(this->eROM[this->address].load(std::memory_order_relaxed));
+		this->sendD(this->eROM[this->address]);
 		this->last_memory_operation.store(this->address,std::memory_order_relaxed);
 	}
 }
 
 void ROM_256k::set(unsigned char* array){
-	for (int i=0;i<EROM_SIZE;i++){
-		this->eROM[i].store(array[i],std::memory_order_relaxed);
-	}
+	memcpy(this->eROM,array,EROM_SIZE);
 }

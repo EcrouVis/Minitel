@@ -10,7 +10,7 @@ struct imguiMemoryView{
 	int mem_size=0;
 	bool show=false;
 	bool follow_address=false;
-	std::atomic_uchar* mem=NULL;
+	unsigned char* mem=NULL;
 	std::atomic_uint* op=NULL;
 };
 struct imgui80C32SFRView{

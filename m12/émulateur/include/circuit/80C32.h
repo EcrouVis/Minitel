@@ -113,7 +113,7 @@ class m80C32{
 			M0_0=0,
 		};
 	
-		std::atomic_uchar iRAM[IRAM_SIZE];
+		unsigned char iRAM[IRAM_SIZE];
 		std::atomic_uint last_memory_operation;
 		std::atomic_uchar SFR[SFR_SIZE]={0xFF};
 		unsigned char PX_out[4];

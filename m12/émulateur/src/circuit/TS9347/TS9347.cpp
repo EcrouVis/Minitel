@@ -226,15 +226,15 @@ void TS9347wVRAM::loadRowBuffer(){
 			case 0://40 char long
 				switch (block){
 					case 0:
-						this->ROW_BUFFER[column*3]=(this->VRAM[A].load(std::memory_order_relaxed)&0x7F)|(this->ROW_BUFFER[column*3]&0x80);
+						this->ROW_BUFFER[column*3]=(this->VRAM[A]&0x7F)|(this->ROW_BUFFER[column*3]&0x80);
 						break;
 					case 1:
-						this->ROW_BUFFER[column*3+1]=this->VRAM[A].load(std::memory_order_relaxed);
-						if ((bool)(this->VRAM[A].load(std::memory_order_relaxed)&0x02)) this->ROW_BUFFER[column*3]^=0x80;//C7=0 when double height first half / C7=1 when double height second half
+						this->ROW_BUFFER[column*3+1]=this->VRAM[A];
+						if ((bool)(this->VRAM[A]&0x02)) this->ROW_BUFFER[column*3]^=0x80;//C7=0 when double height first half / C7=1 when double height second half
 						else this->ROW_BUFFER[column*3]|=0x80;//C7=1 when no 
 						break;
 					case 2:
-						this->ROW_BUFFER[column*3+2]=this->VRAM[A].load(std::memory_order_relaxed);
+						this->ROW_BUFFER[column*3+2]=this->VRAM[A];
 						break;
 				}
 				break;
@@ -242,7 +242,7 @@ void TS9347wVRAM::loadRowBuffer(){
 				switch (block){
 					case 0:
 					{
-						unsigned char as=this->VRAM[A].load(std::memory_order_relaxed);
+						unsigned char as=this->VRAM[A];
 						
 						unsigned char a=(as&0x08)|((as&0x07)<<4);
 						unsigned char b=0;
@@ -274,7 +274,7 @@ void TS9347wVRAM::loadRowBuffer(){
 					}
 					case 1:
 					{
-						unsigned char bs=this->VRAM[A].load(std::memory_order_relaxed);
+						unsigned char bs=this->VRAM[A];
 						
 						unsigned char a=this->ROW_BUFFER[column*3+2];
 						unsigned char b=this->ROW_BUFFER[column*3+1];
@@ -314,10 +314,10 @@ void TS9347wVRAM::loadRowBuffer(){
 				break;
 			case 2://80 char short
 				if (block==2) this->ROW_BUFFER[column*3+2]=0;
-				else this->ROW_BUFFER[column*3+block]=this->VRAM[A].load(std::memory_order_relaxed);
+				else this->ROW_BUFFER[column*3+block]=this->VRAM[A];
 				break;
 			case 3://80 char long
-				this->ROW_BUFFER[column*3+block]=this->VRAM[A].load(std::memory_order_relaxed);
+				this->ROW_BUFFER[column*3+block]=this->VRAM[A];
 				break;
 		}
 		
@@ -942,7 +942,7 @@ void TS9347wVRAM::MVB(){
 	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=2;
 			break;
 		case 2:
@@ -952,7 +952,7 @@ void TS9347wVRAM::MVB(){
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=4;
 			break;
 		case 4:
@@ -988,7 +988,7 @@ void TS9347wVRAM::MVD(){
 	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=2;
 			break;
 		case 2:
@@ -996,7 +996,7 @@ void TS9347wVRAM::MVD(){
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=4;
 			break;
 		case 4:
@@ -1004,7 +1004,7 @@ void TS9347wVRAM::MVD(){
 			this->cmd_step=5;
 			break;
 		case 5:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=6;
 			break;
 		case 6:
@@ -1015,7 +1015,7 @@ void TS9347wVRAM::MVD(){
 			this->cmd_step=7;
 			break;
 		case 7:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=8;
 			break;
 		case 8:
@@ -1052,7 +1052,7 @@ void TS9347wVRAM::MVT(){
 	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=2;
 			break;
 		case 2:
@@ -1060,7 +1060,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=4;
 			break;
 		case 4:
@@ -1068,7 +1068,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=5;
 			break;
 		case 5:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=6;
 			break;
 		case 6:
@@ -1076,7 +1076,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=7;
 			break;
 		case 7:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=8;
 			break;
 		case 8:
@@ -1084,7 +1084,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=9;
 			break;
 		case 9:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
 			this->cmd_step=10;
 			break;
 		case 10:
@@ -1095,7 +1095,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=11;
 			break;
 		case 11:
-			this->VRAM[this->pointer2RAMAddress(d)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->cmd_step=12;
 			break;
 		case 12:
@@ -1138,11 +1138,11 @@ void TS9347wVRAM::TBM(){
 			break;
 		case 4:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
 			}
 			
@@ -1173,11 +1173,11 @@ void TS9347wVRAM::TBA(){
 			break;
 		case 4:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
 			}
 			
@@ -1207,11 +1207,11 @@ void TS9347wVRAM::KRS(){
 			break;
 		case 9:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
 			}
 			
@@ -1247,18 +1247,18 @@ void TS9347wVRAM::KRL(){
 			bool b=(bool)(this->getB(true)&1);
 			
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				
 				unsigned char a;
 				if (b){
 					this->incrementB(true);
-					a=this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed)&0x0F;
+					a=this->VRAM[this->pointer2RAMAddress(true)]&0x0F;
 					a|=a<<4;
 					this->addB(true,3);
 				}
 				else{
 					this->addB(true,2);
-					a=this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed)&0xF0;
+					a=this->VRAM[this->pointer2RAMAddress(true)]&0xF0;
 					a|=a>>4;
 					this->addB(true,2);
 				}
@@ -1267,18 +1267,18 @@ void TS9347wVRAM::KRL(){
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				
 				if (b){
 					this->incrementB(true);
-					this->VRAM[this->pointer2RAMAddress(true)].store((this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed)&0xF0)|
-																	 (this->Rx[3].load(std::memory_order_relaxed)&0x0F),std::memory_order_relaxed);
+					this->VRAM[this->pointer2RAMAddress(true)]=(this->VRAM[this->pointer2RAMAddress(true)]&0xF0)|
+															   (this->Rx[3].load(std::memory_order_relaxed)&0x0F);
 					this->addB(true,3);
 				}
 				else{
 					this->addB(true,2);
-					this->VRAM[this->pointer2RAMAddress(true)].store((this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed)&0x0F)|
-																	 (this->Rx[3].load(std::memory_order_relaxed)&0xF0),std::memory_order_relaxed);
+					this->VRAM[this->pointer2RAMAddress(true)]=(this->VRAM[this->pointer2RAMAddress(true)]&0x0F)|
+															   (this->Rx[3].load(std::memory_order_relaxed)&0xF0);
 					this->addB(true,2);
 				}
 			}
@@ -1318,14 +1318,14 @@ void TS9347wVRAM::TSM(){
 			break;
 		case 3:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(true,3);
@@ -1361,14 +1361,14 @@ void TS9347wVRAM::TSA(){
 			break;
 		case 3:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 				this->incrementB(false);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(false,3);
@@ -1402,14 +1402,14 @@ void TS9347wVRAM::CLS(){//timmings not accurate in read mode
 			break;
 		case 3:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(true,3);
@@ -1441,18 +1441,18 @@ void TS9347wVRAM::TLM(){
 			break;
 		case 4:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(true,2);
@@ -1486,18 +1486,18 @@ void TS9347wVRAM::TLA(){
 			break;
 		case 4:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 				this->incrementB(false);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 				this->incrementB(false);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(false)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2].load(std::memory_order_relaxed);
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[3].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(false,2);
@@ -1531,18 +1531,18 @@ void TS9347wVRAM::CLL(){//timmings not accurate in read mode
 			break;
 		case 4:
 			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 				this->incrementB(true);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[3].load(std::memory_order_relaxed),std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3].load(std::memory_order_relaxed);
 			}
 			
 			this->addB(true,2);
@@ -1573,11 +1573,11 @@ void TS9347wVRAM::KRG_w(){//write only implementation to simplify timmings / rea
 			this->cmd_step++;
 			break;
 		case 5:
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 			this->incrementB(true);
-			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			
 			this->addB(true,2);
 			
@@ -1604,11 +1604,11 @@ void TS9347wVRAM::CLG_w(){//write only implementation to simplify timmings
 			this->cmd_step++;
 			break;
 		case 6:
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
 			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)].store(this->Rx[2].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
 			this->incrementB(true);
-			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)].load(std::memory_order_relaxed),std::memory_order_relaxed);
+			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
 			
 			this->addB(true,2);
 			
@@ -1663,7 +1663,7 @@ void TS9347wVRAM::CAX(){//TODO: investigate timmings/changes / not accurate at a
 			if ((bool)(((bool)(cmd&0x80))?(cmd&0x02):cmd)){
 				//cmd 0xA1, 0xA4 and 0xA5 mess with the video output while they are running
 				if (cmd!=0x21&&cmd!=0x24&&cmd!=0x25){
-					this->VRAM[this->pointer2RAMAddress(true)].store(0x00,std::memory_order_relaxed);//not accurate
+					this->VRAM[this->pointer2RAMAddress(true)]=0x00;//not accurate
 					this->cmd_step=2;
 				}
 			}

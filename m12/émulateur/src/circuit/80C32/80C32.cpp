@@ -64,7 +64,7 @@ void m80C32::setBitOut(unsigned char address, bool b){
 }
 unsigned char m80C32::getRAMByte(unsigned char address){
 	this->last_memory_operation.store(address,std::memory_order_relaxed);
-	return this->iRAM[address].load(std::memory_order_relaxed);
+	return this->iRAM[address];
 }
 
 unsigned char m80C32::getSFRByteOut(unsigned char address){
@@ -90,7 +90,7 @@ unsigned char m80C32::getDirectByteOut(unsigned char address){
 //change state + callback for PX port change
 void m80C32::setRAMByte(unsigned char address, unsigned char d){
 	this->last_memory_operation.store(((unsigned int)address)+IRAM_SIZE,std::memory_order_relaxed);
-	this->iRAM[address].store(d,std::memory_order_relaxed);
+	this->iRAM[address]=d;
 }
 void m80C32::setSFRByte(unsigned char address, unsigned char d){
 	switch (address){

@@ -15,7 +15,7 @@ class ROM_256k{
 		//void subscribeD(void (*f)(unsigned char));
 		void subscribeD(std::function<void(unsigned char)>);
 		
-		std::atomic_uchar eROM[EROM_SIZE];
+		unsigned char eROM[EROM_SIZE];
 		std::atomic_uint last_memory_operation;
 		
 		void set(unsigned char* array);

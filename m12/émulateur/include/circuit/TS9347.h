@@ -39,7 +39,7 @@ class TS9347wVRAM{
 		
 		unsigned char VIDEO_OUTPUT[VIDEO_FRAME_SIZE];//format byte: ABGR ABGR
 		unsigned char* VIDEO_ptr=VIDEO_OUTPUT;
-		std::atomic_uchar VRAM[VRAM_SIZE];
+		unsigned char VRAM[VRAM_SIZE];
 		
 		std::atomic_uchar STATUS=0;
 		std::atomic_uchar Rx[8]={0,0,0,0,0,0,0,0};//COMMAND,R1,R2,..,R7

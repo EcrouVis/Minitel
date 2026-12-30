@@ -1,6 +1,7 @@
 #include "circuit/SRAM_64k.h"
 
 #include <cstdio>
+#include <cstring>
 void SRAM_64k::ALChangeIn(unsigned char a){
 	this->address&=0xFF00;
 	this->address|=(unsigned short)a;
@@ -33,11 +34,11 @@ void SRAM_64k::subscribeD(std::function<void(unsigned char)> f){
 void SRAM_64k::updateState(){
 	if (!this->nCS){
 		if (!this->nWE){
-			this->RAM[this->address].store(this->data,std::memory_order_relaxed);
+			this->RAM[this->address]=this->data;
 			this->last_memory_operation.store(this->address+ERAM_SIZE,std::memory_order_relaxed);
 		}
 		else if (!this->nOE){
-			unsigned char d=this->RAM[this->address].load(std::memory_order_relaxed);
+			unsigned char d=this->RAM[this->address];
 			this->last_memory_operation.store(this->address,std::memory_order_relaxed);
 			if (this->data!=d){//avoid feedback loop
 				this->sendD(d);
@@ -47,12 +48,8 @@ void SRAM_64k::updateState(){
 }
 
 void SRAM_64k::copy(unsigned char* array){
-	for (int i=0;i<ERAM_SIZE;i++){
-		array[i]=this->RAM[i].load(std::memory_order_relaxed);
-	}
+	memcpy(array,this->RAM,ERAM_SIZE);
 }
 void SRAM_64k::set(unsigned char* array){
-	for (int i=0;i<ERAM_SIZE;i++){
-		this->RAM[i].store(array[i],std::memory_order_relaxed);
-	}
+	memcpy(this->RAM,array,ERAM_SIZE);
 }
