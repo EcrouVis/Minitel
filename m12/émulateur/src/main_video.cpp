@@ -464,9 +464,9 @@ class M12Window{
 			this->p_mb_circuit->send(&ms);
 			this->PARAMETERS.p_gState->stepByStep.store(false,std::memory_order_relaxed);
 			
-			while (this->PARAMETERS.p_gState->minitelOn.load(std::memory_order_relaxed));
-			
 			this->Audio.Uninit();
+			
+			while (this->PARAMETERS.p_gState->minitelOn.load(std::memory_order_relaxed));
 			//past this point we do not interact with object from the emulation thread, they may not exist anymore
 			//shutdown emulator
 			ms.cmd=EMU_SHUTDOWN;//if there is samples to proceed, the emulation thread continue and exit, else it timeout then exit

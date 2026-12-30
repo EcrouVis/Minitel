@@ -12,6 +12,7 @@
 #include "circuit/AudioInterface.h"
 
 #include <cstdlib>
+#include <climits>
 #include <atomic>
 
 #include "modules/RTCNetworkModules.h"
@@ -220,6 +221,7 @@ class AudioIO{
 		}
 		void Uninit(){
 			ma_device_uninit(&this->audioDevice);
+			if (this->pCLKs!=NULL) this->pCLKs->requestSamples(ULONG_MAX,ULONG_MAX);
 		}
 		
 		void setClock(Clocks* clk){
