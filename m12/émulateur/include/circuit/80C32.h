@@ -1,6 +1,5 @@
 #ifndef M80C32_H
 #define M80C32_H
-#include <atomic>
 #include <functional>
 #include "compiler/macros.h"
 
@@ -114,8 +113,8 @@ class m80C32{
 		};
 	
 		unsigned char iRAM[IRAM_SIZE];
-		std::atomic_uint last_memory_operation;
-		std::atomic_uchar SFR[SFR_SIZE]={0xFF};
+		unsigned int last_memory_operation;
+		unsigned char SFR[SFR_SIZE]={0xFF};
 		unsigned char PX_out[4];
 		unsigned char P3_out_alt=0xFF;
 		unsigned char SBUF_out;
@@ -338,7 +337,7 @@ M12_FORCE_INLINE constexpr unsigned char m80C32::getBitDirectAddress(unsigned ch
 }
 
 M12_FORCE_INLINE unsigned char m80C32::getSFRByteIn(unsigned char address){
-	return this->SFR[address&0x7F].load(std::memory_order_relaxed);
+	return this->SFR[address&0x7F];
 }
 
 #endif

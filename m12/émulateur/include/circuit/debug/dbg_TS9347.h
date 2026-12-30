@@ -123,16 +123,16 @@ class TS9347Logger{
 		void updateCmd(){
 			constexpr unsigned char Bt[4]={0,2,1,3};
 			constexpr const char* reg[8]={"ROM","TGS","MAT","PAT","DOR","-","-","ROR"};
-			bool RnW=(bool)(this->ic->Rx[0].load(std::memory_order_relaxed)&0x08);
+			bool RnW=(bool)(this->ic->Rx[0]&0x08);
 			char RnWc=RnW?'R':'W';
-			bool inc=(bool)(this->ic->Rx[0].load(std::memory_order_relaxed)&0x01);
+			bool inc=(bool)(this->ic->Rx[0]&0x01);
 			bool MP=false;
 			bool AP=false;
-			switch (this->ic->Rx[0].load(std::memory_order_relaxed)&0xF0){
+			switch (this->ic->Rx[0]&0xF0){
 				
 				case 0x00://TLM/TSM/CLL/CLS
 					////////////////////////////
-					switch (this->ic->Rx[0].load(std::memory_order_relaxed)&0x0F){
+					switch (this->ic->Rx[0]&0x0F){
 						case 0x00:
 						case 0x01:
 						case 0x08:
@@ -168,7 +168,7 @@ class TS9347Logger{
 							this->R123_value[2]=this->R3;
 							break;
 						default:
-							printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0].load(std::memory_order_relaxed));
+							printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0]);
 							this->R123_value[0]=this->R1;
 							this->R123_value[1]=this->R2;
 							this->R123_value[2]=this->R3;
@@ -183,7 +183,7 @@ class TS9347Logger{
 					this->R123_value[2]=this->A;
 					break;
 				case 0x30://TBM/TBA
-					if (this->ic->Rx[0].load(std::memory_order_relaxed)&0x04){
+					if (this->ic->Rx[0]&0x04){
 						printf("TS9347: TBA: %c increment=%i\n",RnWc,inc);
 						AP=true;
 					}
@@ -210,14 +210,14 @@ class TS9347Logger{
 					this->R123_value[2]=this->A;
 					break;
 				case 0x60://TSM/CLS
-					if ((this->ic->Rx[0].load(std::memory_order_relaxed)&0x04)==0){
+					if ((this->ic->Rx[0]&0x04)==0){
 						printf("TS9347: TSM: %c increment=%i\n",RnWc,inc);
 						MP=true;
 						this->R123_value[0]=this->As;
 						this->R123_value[1]=this->Bs;
 						this->R123_value[2]=this->R3;
 					}
-					else if ((this->ic->Rx[0].load(std::memory_order_relaxed)&0x0D)==0x05){
+					else if ((this->ic->Rx[0]&0x0D)==0x05){
 						printf("TS9347: CLS\n");
 						MP=true;
 						this->R123_value[0]=this->As;
@@ -225,7 +225,7 @@ class TS9347Logger{
 						this->R123_value[2]=this->R3;
 					}
 					else{
-						printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0].load(std::memory_order_relaxed));
+						printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0]);
 						this->R123_value[0]=this->R1;
 						this->R123_value[1]=this->R2;
 						this->R123_value[2]=this->R3;
@@ -239,19 +239,19 @@ class TS9347Logger{
 					this->R123_value[2]=this->R3;
 					break;
 				case 0x80://IND
-					printf("TS9347: IND: %c reg=%s\n",RnWc,reg[this->ic->Rx[0].load(std::memory_order_relaxed)&0x07]);
-					if ((this->ic->Rx[0].load(std::memory_order_relaxed)&0x07)==0&&!RnW){
+					printf("TS9347: IND: %c reg=%s\n",RnWc,reg[this->ic->Rx[0]&0x07]);
+					if ((this->ic->Rx[0]&0x07)==0&&!RnW){
 						printf("TS9347:    : Warning - ROM is read only\n");
 					}
-					else if((this->ic->Rx[0].load(std::memory_order_relaxed)&0x07)==5||(this->ic->Rx[0].load(std::memory_order_relaxed)&0x07)==6){
-						printf("TS9347:    : Warning - Unknown internal register: %u\n",this->ic->Rx[0].load(std::memory_order_relaxed)&0x07);
+					else if((this->ic->Rx[0]&0x07)==5||(this->ic->Rx[0]&0x07)==6){
+						printf("TS9347:    : Warning - Unknown internal register: %u\n",this->ic->Rx[0]&0x07);
 					}
 					this->R123_value[0]=this->D;
 					this->R123_value[1]=this->R2;
 					this->R123_value[2]=this->R3;
 					break;
 				case 0x90://NOP/VRM/VSM
-					switch (this->ic->Rx[0].load(std::memory_order_relaxed)&0x0F){
+					switch (this->ic->Rx[0]&0x0F){
 						case 0x01:
 							printf("TS9347: NOP\n");
 							this->R123_value[0]=this->R1;
@@ -271,7 +271,7 @@ class TS9347Logger{
 							this->R123_value[2]=this->R3;
 							break;
 						default:
-							printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0].load(std::memory_order_relaxed));
+							printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0]);
 							this->R123_value[0]=this->R1;
 							this->R123_value[1]=this->R2;
 							this->R123_value[2]=this->R3;
@@ -279,7 +279,7 @@ class TS9347Logger{
 					}
 					break;
 				case 0xB0://INY
-					printf("TS9347: INY: Y=0x%02X\n",this->ic->Rx[6].load(std::memory_order_relaxed)&0x1F);
+					printf("TS9347: INY: Y=0x%02X\n",this->ic->Rx[6]&0x1F);
 					this->R123_value[0]=this->R1;
 					this->R123_value[1]=this->R2;
 					this->R123_value[2]=this->R3;
@@ -309,7 +309,7 @@ class TS9347Logger{
 					this->R123_value[2]=this->R3;
 					break;
 				default:
-					printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0].load(std::memory_order_relaxed));
+					printf("TS9347: Warning - Unknown command %02X\n",this->ic->Rx[0]);
 					this->R123_value[0]=this->R1;
 					this->R123_value[1]=this->R2;
 					this->R123_value[2]=this->R3;
@@ -319,24 +319,24 @@ class TS9347Logger{
 				if (this->wX>=40){
 					printf("TS9347:    : Warning - X input was not in the acceptable range [0,39]: %u\n",this->wX);
 				}
-				printf("TS9347:    : MP:  D=%u  B=%u  Y=%u  X=%u\n",this->ic->Rx[6].load(std::memory_order_relaxed)>>5,Bt[this->ic->Rx[7].load(std::memory_order_relaxed)>>6],this->ic->Rx[6].load(std::memory_order_relaxed)&0x1F,this->ic->Rx[7].load(std::memory_order_relaxed)&0x3F);
+				printf("TS9347:    : MP:  D=%u  B=%u  Y=%u  X=%u\n",this->ic->Rx[6]>>5,Bt[this->ic->Rx[7]>>6],this->ic->Rx[6]&0x1F,this->ic->Rx[7]&0x3F);
 			}
 			if (AP){
 				if (this->wXp>=40){
 					printf("TS9347:    : Warning - X' input was not in the acceptable range [0,39]: %u\n",this->wXp);
 				}
-				printf("TS9347:    : AP: D'=%u B'=%u Y'=%u X'=%u\n",this->ic->Rx[4].load(std::memory_order_relaxed)>>5,Bt[this->ic->Rx[5].load(std::memory_order_relaxed)>>6],this->ic->Rx[4].load(std::memory_order_relaxed)&0x1F,this->ic->Rx[5].load(std::memory_order_relaxed)&0x3F);
+				printf("TS9347:    : AP: D'=%u B'=%u Y'=%u X'=%u\n",this->ic->Rx[4]>>5,Bt[this->ic->Rx[5]>>6],this->ic->Rx[4]&0x1F,this->ic->Rx[5]&0x3F);
 			}
 			if ((!RnW)&&((this->R123_value[0]!=this->R1&&this->R123_value[0]!=this->W)||this->R123_value[1]!=this->R2||this->R123_value[2]!=this->R3)){
 				printf("TS9347:    :");
 				if (this->R123_value[0]!=this->R1&&this->R123_value[0]!=this->W){
-					printf(" %s=0x%02X",this->R123_value[0],this->ic->Rx[1].load(std::memory_order_relaxed));
+					printf(" %s=0x%02X",this->R123_value[0],this->ic->Rx[1]);
 				}
 				if (this->R123_value[1]!=this->R2){
-					printf(" %s=0x%02X",this->R123_value[1],this->ic->Rx[2].load(std::memory_order_relaxed));
+					printf(" %s=0x%02X",this->R123_value[1],this->ic->Rx[2]);
 				}
 				if (this->R123_value[2]!=this->R3){
-					printf(" %s=0x%02X",this->R123_value[2],this->ic->Rx[3].load(std::memory_order_relaxed));
+					printf(" %s=0x%02X",this->R123_value[2],this->ic->Rx[3]);
 				}
 				printf("\n");
 			}

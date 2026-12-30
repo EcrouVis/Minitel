@@ -18,7 +18,7 @@ class SRAM_64k{
 		void set(unsigned char* array);
 		
 		unsigned char RAM[ERAM_SIZE];
-		std::atomic_uint last_memory_operation;
+		unsigned int last_memory_operation;
 		
 		
 	private:

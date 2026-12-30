@@ -2,7 +2,6 @@
 #define TS7514_H
 #include <functional>
 #include <cstdio>
-#include <atomic>
 #include<complex>
 #include <cmath>
 #include "miniaudio/miniaudio.h"
@@ -26,8 +25,7 @@ class TS7514{//TODO: correct sample gains
 			if (this->RxConvFilter1200bps0!=NULL) free(this->RxConvFilter1200bps0);
 		}
 		
-		//std::atomic<float> buzzer_amplitude=0.;
-		std::atomic_uchar REG[8];
+		unsigned char REG[8];
 		enum Constants{
 			RPROG=0,
 			RDTMF=1,
@@ -42,13 +40,13 @@ class TS7514{//TODO: correct sample gains
 		std::function<void(unsigned char)> debug_cmd=[](unsigned char b){};
 		
 		void Reset(){
-			this->REG[this->RPROG].store(0,std::memory_order_relaxed);
-			this->REG[this->RATE].store(0x0F,std::memory_order_relaxed);
-			this->REG[this->RWLO].store(0x0C,std::memory_order_relaxed);
-			this->REG[this->RPRF].store(0x01,std::memory_order_relaxed);
-			this->REG[this->RPTF].store(0x00,std::memory_order_relaxed);
-			this->REG[this->RHDL].store(0x00,std::memory_order_relaxed);
-			this->REG[this->RPRX].store(0x00,std::memory_order_relaxed);
+			this->REG[this->RPROG]=0;
+			this->REG[this->RATE]=0x0F;
+			this->REG[this->RWLO]=0x0C;
+			this->REG[this->RPRF]=0x01;
+			this->REG[this->RPTF]=0;
+			this->REG[this->RHDL]=0;
+			this->REG[this->RPRX]=0;
 		}
 		
 		void MODEMnDTMFChangeIn(bool b){
@@ -141,25 +139,25 @@ class TS7514{//TODO: correct sample gains
 		
 		float getBuzzerSample(unsigned long sampleRate){
 			float s=0;
-			switch (this->REG[this->RWLO].load(std::memory_order_relaxed)&0x0C){
+			switch (this->REG[this->RWLO]&0x0C){
 				case 0x00:
 				{
 					constexpr float ATx[4]={0.6309573444801932,0.19952623149688797,0.05623413251903491,0.015848931924611134};
 										 //{pow(10.,-4./20.),  pow(10.,-14./20.),  pow(10.,-25./20.),  pow(10.,-36./20.)};
-					s=ATx[this->REG[this->RWLO].load(std::memory_order_relaxed)&0x03]*this->TxInSample;
+					s=ATx[this->REG[this->RWLO]&0x03]*this->TxInSample;
 					break;
 				}
 				case 0x04:
 				{
 					constexpr float ARx[4]={0.5011872336272722,0.6309573444801932,0.19952623149688797,0.05623413251903491};
 										 //{pow(10.,6./20.),   pow(10.,-4./20.),  pow(10.,-14./20.),  pow(10.,-25./20.)};
-					s=ARx[this->REG[this->RWLO].load(std::memory_order_relaxed)&0x03]*this->RxSample;
+					s=ARx[this->REG[this->RWLO]&0x03]*this->RxSample;
 					break;
 				}
 				case 0x08:
 				{
 					constexpr float ABuzzer[4]={1.,0.316227766,0.1,0.028183829};
-					s=(this->buzzer_clock_tick*2>sampleRate?-1.:1.)*ABuzzer[this->REG[this->RWLO].load(std::memory_order_relaxed)&0x03];
+					s=(this->buzzer_clock_tick*2>sampleRate?-1.:1.)*ABuzzer[this->REG[this->RWLO]&0x03];
 					this->buzzer_clock_tick=(this->buzzer_clock_tick+2982)%sampleRate;
 					break;
 				}
@@ -174,13 +172,13 @@ class TS7514{//TODO: correct sample gains
 								//{pow(10.,-2./20.), pow(10.,-3./20.), pow(10.,-4./20.), pow(10.,-5./20.), pow(10.,-6./20.), pow(10.,-7./20.),       pow(10.,-8./20.), pow(10.,-9./20.),pow(10.,-10./20.), pow(10.,-11./20.), pow(10.,-12./20.), pow(10.,-13./20.), pow(10.,-14./20.), pow(10.,-15./20.), 0, 0};
 			
 			float sample=this->ATxI_sample_out;
-			float amp=A[this->REG[this->RATE].load(std::memory_order_relaxed)];
+			float amp=A[this->REG[this->RATE]];
 			sample+=amp*this->TxInSample;
 			return sample;
 		}
 		
 		void setRxSample(float s){
-			unsigned char rprf=this->REG[this->RPRF].load(std::memory_order_relaxed);
+			unsigned char rprf=this->REG[this->RPRF];
 			if ((rprf&0x03)==0x03){
 				this->RxSample=0.01778279410038923*this->TxInSample;//pow(10.,-35./20.)
 			}
@@ -192,7 +190,7 @@ class TS7514{//TODO: correct sample gains
 		}
 		
 		void CLKTickIn(){
-			if (M12_LIKELY((bool)(this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0C)||!(bool)this->ATxITimeout)) return;
+			if (M12_LIKELY((bool)(this->REG[this->RPTF]&0x0C)||!(bool)this->ATxITimeout)) return;
 			this->resample_clk_div++;
 			if (this->resample_clk_div>=12){
 				this->resample_clk_div=0;
@@ -288,14 +286,14 @@ class TS7514{//TODO: correct sample gains
 			constexpr float N2[8]={0.0035481338923357532,0.0044668359215096305,0.005623413251903491,0.00707945784384138,0.008912509381337459,0.011220184543019636,0.01412537544622754,0.01778279410038923};
 								//{pow(10.,-49./20.),pow(10.,-47./20.),pow(10.,-45./20.),pow(10.,-43./20.),pow(10.,-41./20.),pow(10.,-39./20.),pow(10.,-37./20.),pow(10.,-35./20.)};
 			constexpr float N1r[2]={1.4125375446227544,1.4962356560944334};//{pow(10.,3./20.),pow(10.,3.5/20.)};
-			unsigned char rprf=this->REG[this->RPRF].load(std::memory_order_relaxed);
+			unsigned char rprf=this->REG[this->RPRF];
 			//v23 audio decoding
 			if ((bool)(this->Rx_dout&line_analog)&&(rprf&0x03)!=0x03){
 				this->RxBufferSamples[this->RxBufferIndex]=this->RxSample;
 				
-				bool channel=(bool)(this->REG[this->RPROG].load(std::memory_order_relaxed)&0x04);
+				bool channel=(bool)(this->REG[this->RPROG]&0x04);
 				bool filter=!(bool)(rprf&0x04);
-				bool carrier_delay=!(bool)(this->REG[this->RPRX].load(std::memory_order_relaxed)&0x01);
+				bool carrier_delay=!(bool)(this->REG[this->RPRX]&0x01);
 				if (filter){
 					//filter not implemented as described in the TS7514 pdf / should give better error tolerance + simpler to implement
 					std::complex<double> R1=0;
@@ -334,7 +332,7 @@ class TS7514{//TODO: correct sample gains
 							A=sqrt(norm(R1)+norm(R0))/(this->RxConvFilter1200bpsNorm);
 							
 							if (dcd){
-								if (A<N2[this->REG[this->RHDL].load(std::memory_order_relaxed)&0x07]){
+								if (A<N2[this->REG[this->RHDL]&0x07]){
 									this->analog_dcd_timer++;
 									if ((!carrier_delay)||this->analog_dcd_timer>=48){//10ms
 										dcd=false;
@@ -344,7 +342,7 @@ class TS7514{//TODO: correct sample gains
 								else this->analog_dcd_timer=0;
 							}
 							else{
-								if (A>N2[this->REG[this->RHDL].load(std::memory_order_relaxed)&0x07]*N1r[(this->REG[this->RHDL].load(std::memory_order_relaxed)&0x08)>>3]){
+								if (A>N2[this->REG[this->RHDL]&0x07]*N1r[(this->REG[this->RHDL]&0x08)>>3]){
 									this->analog_dcd_timer++;
 									if ((!carrier_delay)||this->analog_dcd_timer>=48){//10ms
 										dcd=true;
@@ -380,7 +378,7 @@ class TS7514{//TODO: correct sample gains
 							A=sqrt(norm(R1)+norm(R0))/(this->RxConvFilter75bpsNorm);
 						
 							if (dcd){
-								if (A<N2[this->REG[this->RHDL].load(std::memory_order_relaxed)&0x07]){
+								if (A<N2[this->REG[this->RHDL]&0x07]){
 									this->analog_dcd_timer++;
 									if ((!carrier_delay)||this->analog_dcd_timer>=6){//20ms
 										dcd=false;
@@ -390,7 +388,7 @@ class TS7514{//TODO: correct sample gains
 								else this->analog_dcd_timer=0;
 							}
 							else{
-								if (A>N2[this->REG[this->RHDL].load(std::memory_order_relaxed)&0x07]*N1r[(this->REG[this->RHDL].load(std::memory_order_relaxed)&0x08)>>3]){
+								if (A>N2[this->REG[this->RHDL]&0x07]*N1r[(this->REG[this->RHDL]&0x08)>>3]){
 									this->analog_dcd_timer++;
 									if ((!carrier_delay)||this->analog_dcd_timer>=6){//20ms
 										dcd=true;
@@ -483,7 +481,7 @@ class TS7514{//TODO: correct sample gains
 		void ATxIFilterUpdate(){
 #ifdef M12_SSE1//SIMD SSE1 only to be compatible with all x86_64 CPUs + the implementation seems optimal
 			__m128 C1,C2,C3;
-			if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
+			if ((this->REG[this->RPTF]&0x0E)==0x02){//low pass filter selected
 				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
 				this->ATxIFilterBufferXA[0]=0.0017234474663048761*(this->ATxI?1:-1);
 				C1=_mm_set_ps(-1.998991279436035,-1.9981181127959642,-1.9859959913572462,0);
@@ -508,7 +506,7 @@ class TS7514{//TODO: correct sample gains
 			_mm_store_ps(this->ATxIFilterBufferB,_mm_add_ps(X,_mm_mul_ps(C3,Y)));//B=X+C3*Y
 #else
 			float x,y;
-			if ((this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0E)==0x02){//low pass filter selected
+			if ((this->REG[this->RPTF]&0x0E)==0x02){//low pass filter selected
 				//Chebyshev type II 6th order low pass filter (biquad filter transposed direct form 2, cutoff frequency: 6000Hz, sampling frequency: 1228800Hz, attenuation: 55dB)
 				x=0.0017234474663048761*(this->ATxI?1:-1);
 				
@@ -543,14 +541,14 @@ class TS7514{//TODO: correct sample gains
 
 #endif
 			//simple exponential smoothing to remove signal <300Hz / constant
-			float alpha=(this->REG[this->RPTF].load(std::memory_order_relaxed)==0x03)?250./1228800.:50./1228800.;//alpha=1-exp(-dt/tau) ~ dt/tau (exponential smoothing)
+			float alpha=(this->REG[this->RPTF]==0x03)?250./1228800.:50./1228800.;//alpha=1-exp(-dt/tau) ~ dt/tau (exponential smoothing)
 			this->ATxI_sample_out=y-this->ATxI_mean_value;
 			this->ATxI_mean_value+=alpha*this->ATxI_sample_out;
 		}
 		
 		void writeRegister(){
 			unsigned char n_reg=(this->input_register>>4)&0x07;
-			unsigned char rprog=this->REG[this->RPROG].load(std::memory_order_relaxed);
+			unsigned char rprog=this->REG[this->RPROG];
 			bool cmd_ok=(((rprog&3)==0)||
 						 ((rprog&3)==3)||
 						 ((rprog&3)==1&&(this->input_register&0x80)==0)||
@@ -560,12 +558,12 @@ class TS7514{//TODO: correct sample gains
 			if (n_reg==this->RPROG||cmd_ok){
 				switch (n_reg){
 					case RPTF:
-						if ((!(bool)(this->input_register&0x0C))&&((bool)(this->REG[this->RPTF].load(std::memory_order_relaxed)&0x0C))){//try to avoid poping when selecting ATxI
+						if ((!(bool)(this->input_register&0x0C))&&((bool)(this->REG[this->RPTF]&0x0C))){//try to avoid poping when selecting ATxI
 							this->resetATxIFilter();
 						}
 						break;
 				}
-				this->REG[n_reg].store(this->input_register&0x0F,std::memory_order_relaxed);
+				this->REG[n_reg]=this->input_register&0x0F;
 				//printf("OK\n");
 				this->updateTx();
 				this->updateRx();
@@ -592,7 +590,7 @@ class TS7514{//TODO: correct sample gains
 			unsigned short nTx_d=0;
 			if (!this->nRTS_buf){
 				if (this->MODEMnDTMF_buf){
-					if (this->REG[this->RPTF].load(std::memory_order_relaxed)!=0){
+					if (this->REG[this->RPTF]!=0){
 						nTx_d=0;
 					}
 					else if (this->MCnBC_buf){
@@ -604,8 +602,8 @@ class TS7514{//TODO: correct sample gains
 				}
 				else{
 					nTx_d=0;
-					unsigned char rptf=this->REG[this->RPTF].load(std::memory_order_relaxed);
-					unsigned char rdtmf=this->REG[this->RDTMF].load(std::memory_order_relaxed);
+					unsigned char rptf=this->REG[this->RPTF];
+					unsigned char rdtmf=this->REG[this->RDTMF];
 					constexpr unsigned short lf[4]={line_DTMF_697Hz,line_DTMF_770Hz,line_DTMF_852Hz,line_DTMF_941Hz};
 					constexpr unsigned short hf[4]={line_DTMF_1209Hz,line_DTMF_1336Hz,line_DTMF_1477Hz,line_DTMF_1633Hz};
 					if (rptf==0||rptf==0x08) nTx_d|=lf[rdtmf&0x03];
@@ -617,7 +615,7 @@ class TS7514{//TODO: correct sample gains
 				this->updateRx();
 				//////////////////////////////
 			}
-			unsigned char rate=this->REG[this->RATE].load(std::memory_order_relaxed);
+			unsigned char rate=this->REG[this->RATE];
 			if ((rate==0x0E||rate==0x0F)&&this->Tx_dout!=0){
 				this->Tx_dout=0;
 				this->sendATO(this->Tx_dout);
@@ -629,8 +627,8 @@ class TS7514{//TODO: correct sample gains
 		}
 		
 		void updateRx(){
-			bool channel=(bool)(this->REG[this->RPROG].load(std::memory_order_relaxed)&0x04);
-			unsigned char rprf=this->REG[this->RPRF].load(std::memory_order_relaxed);
+			bool channel=(bool)(this->REG[this->RPROG]&0x04);
+			unsigned char rprf=this->REG[this->RPRF];
 			unsigned short rx=0;
 			if ((rprf&0x03)==0x03){
 				rx=this->Tx_din;
@@ -646,7 +644,7 @@ class TS7514{//TODO: correct sample gains
 				dcd=(bool)(this->Rx_din_analog&line_analog);
 			}
 			else{
-				//unsigned char rprx=this->REG[this->RPRX].load(std::memory_order_relaxed);
+				//unsigned char rprx=this->REG[this->RPRX]
 				if (!(bool)(rprf&0x04)){
 					rx&=(this->MCnBC_buf==channel)?MC_filter:BC_filter;
 				}

@@ -1,6 +1,5 @@
 #ifndef TS9347_H
 #define TS9347_H
-#include <atomic>
 #include <functional>
 #include <cstdio>
 #include "compiler/macros.h"
@@ -41,13 +40,13 @@ class TS9347wVRAM{
 		unsigned char* VIDEO_ptr=VIDEO_OUTPUT;
 		unsigned char VRAM[VRAM_SIZE];
 		
-		std::atomic_uchar STATUS=0;
-		std::atomic_uchar Rx[8]={0,0,0,0,0,0,0,0};//COMMAND,R1,R2,..,R7
-		std::atomic_uchar DOR=0;
-		std::atomic_uchar PAT=0;
-		std::atomic_uchar MAT=0;
-		std::atomic_uchar TGS=0;
-		std::atomic_uchar ROR=0;
+		unsigned char STATUS=0;
+		unsigned char Rx[8]={0,0,0,0,0,0,0,0};//COMMAND,R1,R2,..,R7
+		unsigned char DOR=0;
+		unsigned char PAT=0;
+		unsigned char MAT=0;
+		unsigned char TGS=0;
+		unsigned char ROR=0;
 	private:
 		unsigned char main_clk_div=0;
 		unsigned short clk_frame=0;
@@ -58,14 +57,14 @@ class TS9347wVRAM{
 	
 		std::function<void(unsigned char)> sendD=[](unsigned char d){};
 		std::function<unsigned char*(unsigned char*)> sendVideo=[](unsigned char* v){return v;};
-		std::atomic_uint ADDR_BUF=0;
+		unsigned int ADDR_BUF=0;
 		unsigned char D;//address/data 8-bit bus
 		bool AS;//address latch enable
 		bool DS;//read low
 		bool RnW;//write low
 		bool nCS;//chip select
 		
-		std::atomic<unsigned char> ROM_CHARSET[ROM_CHARSET_SIZE]={0};
+		unsigned char ROM_CHARSET[ROM_CHARSET_SIZE]={0};
 		unsigned char ROW_BUFFER[128];
 		bool shift_slice=false;//double length
 		

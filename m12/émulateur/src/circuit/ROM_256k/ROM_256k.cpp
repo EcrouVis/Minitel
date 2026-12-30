@@ -34,7 +34,7 @@ void ROM_256k::updateState(){
 	if (!this->nG){
 		//(*(this->sendD))(this->eROM[this->address].load(std::memory_order_relaxed));
 		this->sendD(this->eROM[this->address]);
-		this->last_memory_operation.store(this->address,std::memory_order_relaxed);
+		this->last_memory_operation=this->address;
 	}
 }
 

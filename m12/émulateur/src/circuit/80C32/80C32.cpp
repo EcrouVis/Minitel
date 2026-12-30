@@ -63,7 +63,7 @@ void m80C32::setBitOut(unsigned char address, bool b){
 	}
 }
 unsigned char m80C32::getRAMByte(unsigned char address){
-	this->last_memory_operation.store(address,std::memory_order_relaxed);
+	this->last_memory_operation=address;
 	return this->iRAM[address];
 }
 
@@ -78,7 +78,7 @@ unsigned char m80C32::getSFRByteOut(unsigned char address){
 		case P3:
 			return this->PX_out[3];
 		default:
-			return this->SFR[address&0x7F].load(std::memory_order_relaxed);
+			return this->SFR[address&0x7F];
 	}
 }
 unsigned char m80C32::getDirectByteIn(unsigned char address){
@@ -89,24 +89,24 @@ unsigned char m80C32::getDirectByteOut(unsigned char address){
 }
 //change state + callback for PX port change
 void m80C32::setRAMByte(unsigned char address, unsigned char d){
-	this->last_memory_operation.store(((unsigned int)address)+IRAM_SIZE,std::memory_order_relaxed);
+	this->last_memory_operation=((unsigned int)address)+IRAM_SIZE;
 	this->iRAM[address]=d;
 }
 void m80C32::setSFRByte(unsigned char address, unsigned char d){
 	switch (address){
 		case ACC:
 		{
-			this->SFR[ACC&0x7F].store(d,std::memory_order_relaxed);
+			this->SFR[ACC&0x7F]=d;
 			
 			constexpr unsigned short p=0b0110100110010110;
 			d=((p>>(d&0x0F))^(p>>(d>>4)))&0x01;
-			d|=(this->SFR[PSW&0x7F].load(std::memory_order_relaxed))&0xFE;
-			this->SFR[PSW&0x7F].store(d,std::memory_order_relaxed);//set PSW directly
+			d|=(this->SFR[PSW&0x7F])&0xFE;
+			this->SFR[PSW&0x7F]=d;//set PSW directly
 			break;
 		}
 		case IE:
 		case IP:
-			this->SFR[address&0x7F].store(d,std::memory_order_relaxed);
+			this->SFR[address&0x7F]=d;
 			this->interrupt_change=true;
 			break;
 		case P0:
@@ -135,13 +135,13 @@ void m80C32::setSFRByte(unsigned char address, unsigned char d){
 			}
 			break;
 		case PCON:
-			this->SFR[PCON&0x7F].store(d,std::memory_order_relaxed);
+			this->SFR[PCON&0x7F]=d;
 			this->PCONChange();
 			break;
 		case PSW:
 			d&=0xFE;
-			d|=(this->SFR[PSW&0x7F].load(std::memory_order_relaxed))&0x01;
-			this->SFR[PSW&0x7F].store(d,std::memory_order_relaxed);
+			d|=(this->SFR[PSW&0x7F])&0x01;
+			this->SFR[PSW&0x7F]=d;
 			break;
 		case SBUF:
 			//printf("SBUF %02X\n",d);
@@ -164,7 +164,7 @@ void m80C32::setSFRByte(unsigned char address, unsigned char d){
 		case TL1:
 		case TL2:
 		case TMOD:
-			this->SFR[address&0x7F].store(d,std::memory_order_relaxed);
+			this->SFR[address&0x7F]=d;
 			break;
 		default:
 			//printf("write sfr %02X\n",address);
@@ -190,7 +190,7 @@ void m80C32::PXChangeIn(unsigned char x,unsigned char d){
 	//const unsigned char ax[4]={this->P0,this->P1,this->P2,this->P3};
 	//x=ax[x];
 	unsigned char v=this->getSFRByteIn(x);//this->SFR[x&0x7F];
-	this->SFR[x&0x7F].store(d,std::memory_order_relaxed);//don't trigger infinite loop + don't write to TX_out
+	this->SFR[x&0x7F]=d;//don't trigger infinite loop + don't write to TX_out
 	this->checkPortChangeConsequences(x,v^d);
 	
 }
@@ -607,7 +607,7 @@ void m80C32::updateRX(){
 				break;
 			case 38://stop bit/RB8
 				rb8=this->getBitIn(this->RxD);
-				this->SFR[this->SBUF&0x7F].store(this->SBUF_in,std::memory_order_relaxed);//avoid overwrite SBUF_out+trigger transmit
+				this->SFR[this->SBUF&0x7F]=this->SBUF_in;//avoid overwrite SBUF_out+trigger transmit
 				//this->setSFRByte(this->SBUF,this->SBUF_in);
 				this->setBitIn(this->RB8,rb8);
 				rb8=rb8||(!this->getBitIn(this->SM2));
@@ -629,7 +629,7 @@ void m80C32::updateRX(){
 			this->P3_out_alt|=0x02;
 			this->sendP3(this->PX_out[3]&this->P3_out_alt);
 			if ((this->RX_bit&0xFC)>=0x1C){
-				this->SFR[this->SBUF&0x7F].store(this->SBUF_in,std::memory_order_relaxed);//avoid overwrite SBUF_out+trigger transmit
+				this->SFR[this->SBUF&0x7F]=this->SBUF_in;//avoid overwrite SBUF_out+trigger transmit
 				//this->setSFRByte(this->SBUF,this->SBUF_in);
 				this->setBitIn(this->RI,true);
 				this->RX_bit=0;

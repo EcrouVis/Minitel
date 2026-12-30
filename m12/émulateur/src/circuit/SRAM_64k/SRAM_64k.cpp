@@ -35,11 +35,11 @@ void SRAM_64k::updateState(){
 	if (!this->nCS){
 		if (!this->nWE){
 			this->RAM[this->address]=this->data;
-			this->last_memory_operation.store(this->address+ERAM_SIZE,std::memory_order_relaxed);
+			this->last_memory_operation=this->address+ERAM_SIZE;
 		}
 		else if (!this->nOE){
 			unsigned char d=this->RAM[this->address];
-			this->last_memory_operation.store(this->address,std::memory_order_relaxed);
+			this->last_memory_operation=this->address;
 			if (this->data!=d){//avoid feedback loop
 				this->sendD(d);
 			}

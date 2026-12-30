@@ -11,7 +11,7 @@ const char* nibble_table="0123456789ABCDEF";
 void memoryWindow(const char* w_title,imguiMemoryView* memView){
 	unsigned char* p_mem=memView->mem;
 	int m_len=memView->mem_size;
-	std::atomic_uint* mem_op=memView->op;
+	unsigned int* mem_op=memView->op;
 	
 	
 	ImGui::SetNextWindowSizeConstraints(ImVec2(-1,0),ImVec2(-1,FLT_MAX));
@@ -46,7 +46,7 @@ void memoryWindow(const char* w_title,imguiMemoryView* memView){
 	unsigned int addr=0;
 	bool RW=false;
 	if (mem_op!=NULL&&m_len!=0){
-		addr=(*mem_op).load(std::memory_order_relaxed);
+		addr=*mem_op;
 		RW=addr/m_len;
 		addr%=m_len;
 	}
@@ -120,14 +120,14 @@ void sfr80C32Window(imgui80C32SFRView* sfrView){
 	unsigned char v_sfr;
 	
 	static constexpr const char* n_sfr[]={"ACC","B","DPH","DPL","IE","IP","P0","P1","P2","P3","PCON","PSW","RCAP2H","RCAP2L","SBUF","SCON","SP","TCON","T2CON","TH0","TH1","TH2","TL0","TL1","TL2","TMOD"};
-	std::atomic_uchar* p_sfr[]={sfrView->ACC,sfrView->B,sfrView->DPH,sfrView->DPL,sfrView->IE,sfrView->IP,sfrView->P0,sfrView->P1,sfrView->P2,sfrView->P3,sfrView->PCON,
+	unsigned char* p_sfr[]={sfrView->ACC,sfrView->B,sfrView->DPH,sfrView->DPL,sfrView->IE,sfrView->IP,sfrView->P0,sfrView->P1,sfrView->P2,sfrView->P3,sfrView->PCON,
 								sfrView->PSW,sfrView->RCAP2H,sfrView->RCAP2L,sfrView->SBUF,sfrView->SCON,sfrView->SP,sfrView->TCON,sfrView->T2CON,sfrView->TH0,sfrView->TH1,
 								sfrView->TH2,sfrView->TL0,sfrView->TL1,sfrView->TL2,sfrView->TMOD};
 	for (unsigned int i=0;i<sizeof(n_sfr)/sizeof(*n_sfr);i++){
 		ImGui::Text("%s",n_sfr[i]);
 		if (p_sfr[i]!=NULL){
 			ImGui::SameLine();
-			v_sfr=p_sfr[i]->load(std::memory_order_relaxed);
+			v_sfr=*(p_sfr[i]);
 			b[4]=nibble_table[v_sfr>>4];
 			b[5]=nibble_table[v_sfr&0x0F];
 			ImGui::Text("%s",b);
@@ -143,12 +143,12 @@ void regTS9347Window(imguiTS9347REGView* regView){
 	unsigned char v_reg;
 	
 	static constexpr const char* n_reg[]={"STATUS","COMMAND","R1","R2","R3","R4","R5","R6","R7","DOR","ROR","TGS","PAT","MAT"};
-	std::atomic_uchar* p_reg[]={regView->STATUS,regView->COMMAND,regView->R1,regView->R2,regView->R3,regView->R4,regView->R5,regView->R6,regView->R7,regView->DOR,regView->ROR,regView->TGS,regView->PAT,regView->MAT};
+	unsigned char* p_reg[]={regView->STATUS,regView->COMMAND,regView->R1,regView->R2,regView->R3,regView->R4,regView->R5,regView->R6,regView->R7,regView->DOR,regView->ROR,regView->TGS,regView->PAT,regView->MAT};
 	for (unsigned int i=0;i<sizeof(n_reg)/sizeof(*n_reg);i++){
 		ImGui::Text("%s",n_reg[i]);
 		if (p_reg[i]!=NULL){
 			ImGui::SameLine();
-			v_reg=p_reg[i]->load(std::memory_order_relaxed);
+			v_reg=*(p_reg[i]);
 			b[4]=nibble_table[v_reg>>4];
 			b[5]=nibble_table[v_reg&0x0F];
 			ImGui::Text("%s",b);
@@ -164,12 +164,12 @@ void regTS7514Window(imguiTS7514REGView* regView){
 	unsigned char v_reg;
 	
 	static constexpr const char* n_reg[]={"RPROG","RDTMF","RATE","RWLO","RPTF","RPRF","RHDL","RPRX"};
-	std::atomic_uchar* p_reg[]={regView->RPROG,regView->RDTMF,regView->RATE,regView->RWLO,regView->RPTF,regView->RPRF,regView->RHDL,regView->RPRX};
+	unsigned char* p_reg[]={regView->RPROG,regView->RDTMF,regView->RATE,regView->RWLO,regView->RPTF,regView->RPRF,regView->RHDL,regView->RPRX};
 	for (unsigned int i=0;i<sizeof(n_reg)/sizeof(*n_reg);i++){
 		ImGui::Text("%s",n_reg[i]);
 		if (p_reg[i]!=NULL){
 			ImGui::SameLine();
-			v_reg=p_reg[i]->load(std::memory_order_relaxed);
+			v_reg=*(p_reg[i]);
 			b[4]=nibble_table[v_reg>>4];
 			b[5]=nibble_table[v_reg&0x0F];
 			ImGui::Text("%s",b);

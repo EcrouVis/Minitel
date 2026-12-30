@@ -8,7 +8,7 @@ void TS9347wVRAM::nCSChangeIn(bool b){this->nCS=b;}
 
 void TS9347wVRAM::ASChangeIn(bool b){
 	if (this->AS&&!b){
-		this->ADDR_BUF.store(this->D|(this->nCS?0x100:0),std::memory_order_relaxed);
+		this->ADDR_BUF=this->D|(this->nCS?0x100:0);
 	}
 	this->AS=b;
 }
@@ -18,16 +18,16 @@ void TS9347wVRAM::DSChangeIn(bool b){
 				this->DS=b;
 				//read reg
 				if (this->isICSelected()){
-					unsigned int addr=this->ADDR_BUF.load(std::memory_order_relaxed);
+					unsigned int addr=this->ADDR_BUF;
 					if ((addr&0x07)==0){
-						this->debug_cmd((unsigned char)(addr&0xFF),this->STATUS.load(std::memory_order_relaxed),true);
-						unsigned char s=this->STATUS.load(std::memory_order_relaxed);
+						this->debug_cmd((unsigned char)(addr&0xFF),this->STATUS,true);
+						unsigned char s=this->STATUS;
 						if ((bool)(s&this->BUSY_MASK)) this->sendD(s&(~this->RESET_MASK));
 						else this->sendD(s);
 					}
 					else{
-						this->debug_cmd((unsigned char)(addr&0xFF),this->Rx[addr&0x07].load(std::memory_order_relaxed),true);
-						if(!this->isBusy()) this->sendD(this->Rx[addr&0x07].load(std::memory_order_relaxed));
+						this->debug_cmd((unsigned char)(addr&0xFF),this->Rx[addr&0x07],true);
+						if(!this->isBusy()) this->sendD(this->Rx[addr&0x07]);
 						//else printf("TS9347 read garbage!!!\n");
 					}
 				}
@@ -41,14 +41,14 @@ void TS9347wVRAM::RnWChangeIn(bool b){
 	if ((!this->RnW)&&b){
 		this->RnW=b;
 		//write reg
-		unsigned int addr=this->ADDR_BUF.load(std::memory_order_relaxed);
+		unsigned int addr=this->ADDR_BUF;
 		if (this->isICSelected()){
 			if ((!this->isBusy())||(this->requestExecution()&&(addr&0x07)==0)){
-				this->Rx[addr&0x07].store(this->D,std::memory_order_relaxed);
+				this->Rx[addr&0x07]=this->D;
 			}
 			//else printf("TS9347 write inefective!!!\n");
 			if (this->requestExecution()){
-				this->STATUS.fetch_or(this->BUSY_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->BUSY_MASK;
 				///execute command
 				this->cmd_step=0;
 			}
@@ -83,21 +83,21 @@ void TS9347wVRAM::CLKTickIn(){
 			unsigned char l=n_line%10;
 			if (l==9||(l==0&&Plt40)){
 				this->loadRowBuffer();
-				if ((this->Rx[0].load(std::memory_order_relaxed)&0xF0)!=0x90) exec=false;
+				if ((this->Rx[0]&0xF0)!=0x90) exec=false;
 			}
 		}
 		if (exec) this->executeCommand();
 	}
 	else{
 		if (M12_UNLIKELY(this->clk_frame==0x0A80)){
-			if (!this->vsync_mask) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
+			if (!this->vsync_mask) this->STATUS|=this->VSYNC_MASK;
 			this->VIDEO_ptr=this->sendVideo(this->VIDEO_ptr);
 		}
-		if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS.fetch_and(~this->VSYNC_MASK,std::memory_order_relaxed);
+		if (M12_UNLIKELY(this->clk_frame==0x0B80)) this->STATUS&=~this->VSYNC_MASK;
 		
 		if (M12_UNLIKELY(this->late_cmd_end)){
 			this->late_cmd_end=false;
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);//before cmd exec -> delay 0.5T
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;//before cmd exec -> delay 0.5T
 		}
 		
 		if (n_line>=0){
@@ -115,14 +115,14 @@ void TS9347wVRAM::subscribeVideo(std::function<unsigned char*(unsigned char*)> f
 
 void TS9347wVRAM::setROMCharset(const unsigned char* cs){//the slice should be inverted
 	for (int i=0;i<ROM_CHARSET_SIZE;i++){
-		this->ROM_CHARSET[i].store(cs[i],std::memory_order_release);
+		this->ROM_CHARSET[i]=cs[i];
 	}
 }
 
 //Display
 
 unsigned char TS9347wVRAM::getMarginABGR(){
-	return (this->MAT.load(std::memory_order_relaxed)&0x0F)|((this->PAT.load(std::memory_order_relaxed)&0x20)<<2);
+	return (this->MAT&0x0F)|((this->PAT&0x20)<<2);
 }
 
 int TS9347wVRAM::getVideoIndex(const unsigned int line, const unsigned char column, bool mode40){
@@ -176,20 +176,20 @@ int TS9347wVRAM::getSliceRAMIndex(unsigned char slice, unsigned char C, unsigned
 }
 
 unsigned char TS9347wVRAM::getYFromRow(unsigned char row){
-	row+=(this->TGS.load(std::memory_order_relaxed)&1)-1;//service row -> 24 or 255 (overflow)
+	row+=(this->TGS&1)-1;//service row -> 24 or 255 (overflow)
 	if (row>=24) row=0;
 	else{
-		if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)) row=row>>1;//double height
-		row+=this->ROR.load(std::memory_order_relaxed)&0x1F;//TODO: search behavior of YOR
+		if ((bool)(this->MAT&0x80)) row=row>>1;//double height
+		row+=this->ROR&0x1F;//TODO: search behavior of YOR
 		row=(row>31)?row-24:row;
 	}
 	return row;
 }
 
 unsigned char TS9347wVRAM::getDisplayDistrict(){
-	return ((this->DOR.load(std::memory_order_relaxed)&0x80)>>5)|
-		   ((this->ROR.load(std::memory_order_relaxed)&0x80)>>6)|
-		   ((this->ROR.load(std::memory_order_relaxed)&0x20)>>5);
+	return ((this->DOR&0x80)>>5)|
+		   ((this->ROR&0x80)>>6)|
+		   ((this->ROR&0x20)>>5);
 }
 
 void TS9347wVRAM::loadRowBuffer(){
@@ -207,10 +207,10 @@ void TS9347wVRAM::loadRowBuffer(){
 		unsigned char row=((this->clk_frame>>7)-61)/10;
 		row=this->getYFromRow(row);
 		//calculate ram address
-		int A=(this->DOR.load(std::memory_order_relaxed)&0x80)<<7;//Z
-		A|=(this->ROR.load(std::memory_order_relaxed)&0x80)<<6;
-		A|=(this->ROR.load(std::memory_order_relaxed)&0x20)<<7;
-		A|=((block+((this->ROR.load(std::memory_order_relaxed)&0x40)>>5))&0x03)<<10;
+		int A=(this->DOR&0x80)<<7;//Z
+		A|=(this->ROR&0x80)<<6;
+		A|=(this->ROR&0x20)<<7;
+		A|=((block+((this->ROR&0x40)>>5))&0x03)<<10;
 		if (row==0){
 			A|=((column&0x38)<<2)|(column&0x07);
 		}
@@ -222,7 +222,7 @@ void TS9347wVRAM::loadRowBuffer(){
 		}
 		
 		//store all data as long code
-		switch (this->TGS.load(std::memory_order_relaxed)>>6){
+		switch (this->TGS>>6){
 			case 0://40 char long
 				switch (block){
 					case 0:
@@ -330,9 +330,9 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	unsigned char column=(this->clk_frame>>1)&0x3F;
 	unsigned int line=(this->clk_frame>>7)-62;
 	unsigned char slice=line;
-	if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x80)){//double height
+	if ((bool)(this->MAT&0x80)){//double height
 		slice=line>>1;
-		slice+=((bool)(this->TGS.load(std::memory_order_relaxed)&1))?0:5;//service row low
+		slice+=((bool)(this->TGS&1))?0:5;//service row low
 	}
 	slice=slice%10;
 	
@@ -358,8 +358,8 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 	}
 	//margin extension
 	bool margin_ext;
-	if (((bool)(this->TGS.load(std::memory_order_relaxed)&1))?(line>=240):(line<10)) margin_ext=!(bool)(this->PAT.load(std::memory_order_relaxed)&1);
-	else margin_ext=!(bool)(this->PAT.load(std::memory_order_relaxed)&2);
+	if (((bool)(this->TGS&1))?(line>=240):(line<10)) margin_ext=!(bool)(this->PAT&1);
+	else margin_ext=!(bool)(this->PAT&2);
 	if (margin_ext){
 		unsigned char c=this->getMarginABGR();
 		int j=getVideoIndex(line,column);
@@ -369,7 +369,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		return;
 	}
 	//output slice
-	if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x80)){//80 char long/short
+	if ((bool)(this->TGS&0x80)){//80 char long/short
 		//slice->6 first bits of 40 char mode
 		for (int i=0;i<2;i++){
 			unsigned char c=this->ROW_BUFFER[3*column+i];
@@ -378,10 +378,10 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				case 1:
 				case 2:
 				case 3:
-					c=this->ROM_CHARSET[c*10+slice].load(std::memory_order_relaxed);
+					c=this->ROM_CHARSET[c*10+slice];
 					break;
 				case 4:
-					c=this->ROM_CHARSET[c*10+1280+slice].load(std::memory_order_relaxed);
+					c=this->ROM_CHARSET[c*10+1280+slice];
 					break;
 				default:
 					c=0;
@@ -392,32 +392,32 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 			bool insert;
 			unsigned char mc;
 			if ((bool)(a&0x10)){
-				insert=(bool)(this->DOR.load(std::memory_order_relaxed)&0x80);
-				mc=(this->DOR.load(std::memory_order_relaxed)&0x70)>>4;
+				insert=(bool)(this->DOR&0x80);
+				mc=(this->DOR&0x70)>>4;
 			}
 			else{
-				insert=(bool)(this->DOR.load(std::memory_order_relaxed)&0x08);
-				mc=this->DOR.load(std::memory_order_relaxed)&0x07;
+				insert=(bool)(this->DOR&0x08);
+				mc=this->DOR&0x07;
 			}
 			//load cursor attributes
 			bool comp=false;
-			if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x40)){//cursor enabled
+			if ((bool)(this->MAT&0x40)){//cursor enabled
 				if (this->getX(true)==column&&((this->getB(true)&1)==i)&&this->getY(true)==this->getYFromRow(line/10)&&this->getD(true)==this->getDisplayDistrict()){//on the cursor
-					if (this->n_frame<25||(!(bool)(this->MAT.load(std::memory_order_relaxed)&0x20))){
-						a^=(this->MAT.load(std::memory_order_relaxed)&0x10)<<1;//U
-						comp=!(bool)(this->MAT.load(std::memory_order_relaxed)&0x10);
+					if (this->n_frame<25||(!(bool)(this->MAT&0x20))){
+						a^=(this->MAT&0x10)<<1;//U
+						comp=!(bool)(this->MAT&0x10);
 					}
 				}
 			}
 			//U
 			if (((bool)(a&0x20))&&slice==9) c=0xFF;
 			//F
-			if (((bool)(a&0x40))&&((bool)(this->PAT.load(std::memory_order_relaxed)&0x40))){
+			if (((bool)(a&0x40))&&((bool)(this->PAT&0x40))){
 				if (((bool)(a&0x80))&&this->n_frame<25) c=0;
 				else if ((!(bool)(a&0x80))&&this->n_frame>=25) c=0;
 			}
 			//color selection+N
-			unsigned char sc=this->MAT.load(std::memory_order_relaxed)&0x07;
+			unsigned char sc=this->MAT&0x07;
 			if ((bool)(a&0x80)) c=~c;
 			//color complementation
 			if (comp){
@@ -425,7 +425,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				sc=sc^0x07;
 			}
 			//insert
-			if (insert||((bool)(this->PAT.load(std::memory_order_relaxed)&0x20))){
+			if (insert||((bool)(this->PAT&0x20))){
 				mc|=0x08;
 				sc|=0x08;
 			}
@@ -453,7 +453,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		bool comp=false;
 		//slice
 		unsigned char mask=0x0F;
-		if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x40)) mask=0x0A;//40 char short Q0-Q7 and GOE not reachable
+		if ((bool)(this->TGS&0x40)) mask=0x0A;//40 char short Q0-Q7 and GOE not reachable
 		switch ((b>>4)&mask){
 			case 0:
 			case 1://G0
@@ -469,7 +469,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				U=(bool)(b&0x10);
 				i2=(bool)(b&0x40);
 				L=(bool)(b&0x08);
-				c=this->ROM_CHARSET[(c&0x7F)*10+slice].load(std::memory_order_relaxed);
+				c=this->ROM_CHARSET[(c&0x7F)*10+slice];
 				break;
 			case 2://G10
 			case 6:
@@ -480,7 +480,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				}
 				i2=(bool)(b&0x40);
 				L=(bool)(b&0x08);
-				c=this->ROM_CHARSET[(c&0x7F)*10+1280+slice].load(std::memory_order_relaxed);
+				c=this->ROM_CHARSET[(c&0x7F)*10+1280+slice];
 				break;
 			case 3://GOE
 			case 7:
@@ -491,7 +491,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				}
 				i2=(bool)(b&0x40);
 				L=(bool)(b&0x08);
-				c=this->ROM_CHARSET[(c&0x7F)*10+2560+slice].load(std::memory_order_relaxed);
+				c=this->ROM_CHARSET[(c&0x7F)*10+2560+slice];
 				break;
 			case 8:
 			case 9://G'0
@@ -505,8 +505,8 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 				}
 				U=(bool)(b&0x10);
 				L=(bool)(b&0x08);
-				if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x40)) i2=(bool)(b&0x40);
-				unsigned char Z=this->DOR.load(std::memory_order_relaxed);
+				if ((bool)(this->TGS&0x40)) i2=(bool)(b&0x40);
+				unsigned char Z=this->DOR;
 				Z=(Z&0x0F)|((Z&0x80)>>3);
 				c=this->VRAM[this->getSliceRAMIndex(slice,c,Z)];
 				break;
@@ -519,8 +519,8 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 					slice=slice/2;
 				}
 				L=(bool)(b&0x08);
-				if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x40)) i2=(bool)(b&0x40);
-				unsigned char Z=this->DOR.load(std::memory_order_relaxed);
+				if ((bool)(this->TGS&0x40)) i2=(bool)(b&0x40);
+				unsigned char Z=this->DOR;
 				Z=(Z&0xF0)>>3;
 				c=this->VRAM[this->getSliceRAMIndex(slice,c,Z)];
 				break;
@@ -533,7 +533,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 					slice=slice/2;
 				}
 				L=(bool)(b&0x08);
-				unsigned char Z=this->DOR.load(std::memory_order_relaxed);
+				unsigned char Z=this->DOR;
 				Z=((Z&0xF0)>>3)|1;
 				c=this->VRAM[this->getSliceRAMIndex(slice,c,Z)];
 				break;
@@ -548,7 +548,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 					if ((bool)(c&0x80)) slice+=10;
 					slice=slice/2;
 				}
-				unsigned char Z=this->DOR.load(std::memory_order_relaxed);
+				unsigned char Z=this->DOR;
 				constexpr unsigned char l[]={0x08,0x0A,0x09,0x0B,0x0C,0x0E,0x0D,0x0F};
 				Z=l[(b&0x38)>>3]|((Z&0x80)>>3);
 				c=this->VRAM[this->getSliceRAMIndex(slice,c,Z)];
@@ -566,23 +566,23 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 		}
 		else this->shift_slice=false;
 		//cursor
-		if ((bool)(this->MAT.load(std::memory_order_relaxed)&0x40)){//cursor enabled
+		if ((bool)(this->MAT&0x40)){//cursor enabled
 			if (this->getX(true)==column&&this->getY(true)==this->getYFromRow(line/10)&&this->getD(true)==this->getDisplayDistrict()){//on the cursor
-				if (this->n_frame<25||(!(bool)(this->MAT.load(std::memory_order_relaxed)&0x20))){
-					U^=(this->MAT.load(std::memory_order_relaxed)&0x10)<<1;//U
-					comp=!(bool)(this->MAT.load(std::memory_order_relaxed)&0x10);
+				if (this->n_frame<25||(!(bool)(this->MAT&0x20))){
+					U^=(this->MAT&0x10)<<1;//U
+					comp=!(bool)(this->MAT&0x10);
 				}
 			}
 		}
 		//U
 		if (U&&slice==9) c=0xFF;
 		//F
-		if (F&&((bool)(this->PAT.load(std::memory_order_relaxed)&0x40))){
+		if (F&&((bool)(this->PAT&0x40))){
 			if (N&&this->n_frame<25) c=0;
 			else if ((!N)&&this->n_frame>=25) c=0;
 		}
 		//conceal
-		if (m&&((bool)(this->PAT.load(std::memory_order_relaxed)&0x08))) c=0;
+		if (m&&((bool)(this->PAT&0x08))) c=0;
 		//N
 		if ((bool)(a&0x80)) c=~c;
 		//color complementation
@@ -591,7 +591,7 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 			sc=sc^0x07;
 		}
 		//insert
-		switch (this->PAT.load(std::memory_order_relaxed)&0x30){
+		switch (this->PAT&0x30){
 			case 0x00:
 				if (i1) mc|=0x08;
 				break;
@@ -620,62 +620,62 @@ void TS9347wVRAM::loadUDS(){//load UDS + video output
 
 //Commands
 
-bool TS9347wVRAM::isICSelected(){return (this->ADDR_BUF.load(std::memory_order_relaxed)&0x1F0)==0x020;}
+bool TS9347wVRAM::isICSelected(){return (this->ADDR_BUF&0x1F0)==0x020;}
 
-bool TS9347wVRAM::isBusy(){return (bool)(this->STATUS.load(std::memory_order_relaxed)&this->BUSY_MASK);}
+bool TS9347wVRAM::isBusy(){return (bool)(this->STATUS&this->BUSY_MASK);}
 
-bool TS9347wVRAM::requestExecution(){return (this->ADDR_BUF.load(std::memory_order_relaxed)&0x008)==0x008;}
+bool TS9347wVRAM::requestExecution(){return (this->ADDR_BUF&0x008)==0x008;}
 
 bool TS9347wVRAM::incrementX(bool MP){
-	unsigned char r=this->Rx[MP?7:5].load(std::memory_order_relaxed);
+	unsigned char r=this->Rx[MP?7:5];
 	if ((r&39)==39) r&=0xC0;//see https://github.com/fabio-d/minitel-ef9345-testsuite/commit/813c04f2b48487a27584f87153299225f1888ff6 : 39, 47, 55, 63
 	else r++;
-	this->Rx[MP?7:5].store(r,std::memory_order_relaxed);
+	this->Rx[MP?7:5]=r;
 	return (r&0x3F)==0;
 }
 
 unsigned char TS9347wVRAM::getX(bool MP){
-	return this->Rx[MP?7:5].load(std::memory_order_relaxed)&0x3F;
+	return this->Rx[MP?7:5]&0x3F;
 }
 
 void TS9347wVRAM::incrementY(bool MP){
-	unsigned char r=this->Rx[MP?6:4].load(std::memory_order_relaxed);
+	unsigned char r=this->Rx[MP?6:4];
 	if ((r&0x1F)==0x1F) r=(r&0xE0)|0x08;
 	else r++;
-	this->Rx[MP?6:4].store(r,std::memory_order_relaxed);
+	this->Rx[MP?6:4]=r;
 }
 
 unsigned char TS9347wVRAM::getY(bool MP){
-	return this->Rx[MP?6:4].load(std::memory_order_relaxed)&0x1F;
+	return this->Rx[MP?6:4]&0x1F;
 }
 
 void TS9347wVRAM::incrementB(bool MP){
-	unsigned char r=this->Rx[MP?7:5].load(std::memory_order_relaxed);
+	unsigned char r=this->Rx[MP?7:5];
 	constexpr unsigned char l[]={0x80,0xC0,0x40,0x00};
 	r=(l[r>>6])|(r&0x3F);
-	this->Rx[MP?7:5].store(r,std::memory_order_relaxed);
+	this->Rx[MP?7:5]=r;
 }
 
 void TS9347wVRAM::addB(bool MP,unsigned char d){
-	unsigned char r=this->Rx[MP?7:5].load(std::memory_order_relaxed);
+	unsigned char r=this->Rx[MP?7:5];
 	constexpr unsigned char l1[]={0x00,0x02,0x01,0x03};
 	constexpr unsigned char l2[]={0x00,0x80,0x40,0xC0};
 	r=(l2[((l1[r>>6])+d)&0x03])|(r&0x3F);
-	this->Rx[MP?7:5].store(r,std::memory_order_relaxed);
+	this->Rx[MP?7:5]=r;
 }
 
 unsigned char TS9347wVRAM::getB(bool MP){
 	constexpr unsigned char l[]={0x00,0x02,0x01,0x03};
-	return l[this->Rx[MP?7:5].load(std::memory_order_relaxed)>>6];
+	return l[this->Rx[MP?7:5]>>6];
 }
 
 unsigned char TS9347wVRAM::getD(bool MP){
-	return this->Rx[MP?6:4].load(std::memory_order_relaxed)>>5;
+	return this->Rx[MP?6:4]>>5;
 }
 
 int TS9347wVRAM::pointer2RAMAddress(bool MP){
-	unsigned char r1=this->Rx[MP?6:4].load(std::memory_order_relaxed);
-	unsigned char r2=this->Rx[MP?7:5].load(std::memory_order_relaxed);
+	unsigned char r1=this->Rx[MP?6:4];
+	unsigned char r2=this->Rx[MP?7:5];
 	
 	int A=(r1&0xE0)<<7;
 	A|=(r2&0x40)<<5;
@@ -713,9 +713,9 @@ int TS9347wVRAM::pointer2RAMAddress(bool MP){
 }
 
 void TS9347wVRAM::executeCommand(){
-	switch (this->Rx[0].load(std::memory_order_relaxed)&0xF0){
+	switch (this->Rx[0]&0xF0){
 		case 0x00://TLM/TSM/CLL/CLS
-			switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
+			switch (this->Rx[0]&0x0F){
 				case 0x00:
 				case 0x01:
 				case 0x08:
@@ -746,7 +746,7 @@ void TS9347wVRAM::executeCommand(){
 			this->TLA();
 			break;
 		case 0x30://TBM/TBA
-			if (this->Rx[0].load(std::memory_order_relaxed)&0x04) this->TBA();
+			if (this->Rx[0]&0x04) this->TBA();
 			else this->TBM();
 			break;
 		case 0x40://KRS
@@ -756,7 +756,7 @@ void TS9347wVRAM::executeCommand(){
 			this->KRL();
 			break;
 		case 0x60://TSM/CLS
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04)) this->CLS();
+			if ((bool)(this->Rx[0]&0x04)) this->CLS();
 			else this->TSM();
 			break;
 		case 0x70://TSA
@@ -766,7 +766,7 @@ void TS9347wVRAM::executeCommand(){
 			this->IND();
 			break;
 		case 0x90://NOP/VRM/VSM
-			switch (this->Rx[0].load(std::memory_order_relaxed)&0x0F){
+			switch (this->Rx[0]&0x0F){
 				case 0x00 ... 0x03:
 					this->NOP();
 					break;
@@ -806,11 +806,11 @@ void TS9347wVRAM::executeCommand(){
 void TS9347wVRAM::NOP(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 	}
 }
@@ -818,13 +818,13 @@ void TS9347wVRAM::NOP(){
 void TS9347wVRAM::VRM(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 			this->vsync_mask=false;
-			if ((this->clk_frame>>7)==21||(this->clk_frame>>7)==22) this->STATUS.fetch_or(this->VSYNC_MASK,std::memory_order_relaxed);
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if ((this->clk_frame>>7)==21||(this->clk_frame>>7)==22) this->STATUS|=this->VSYNC_MASK;
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 	}
 }
@@ -832,12 +832,12 @@ void TS9347wVRAM::VRM(){
 void TS9347wVRAM::VSM(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 			this->vsync_mask=true;
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 	}
 }
@@ -845,7 +845,7 @@ void TS9347wVRAM::VSM(){
 void TS9347wVRAM::INY(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
@@ -853,7 +853,7 @@ void TS9347wVRAM::INY(){
 			break;
 		case 2:
 			this->incrementY(true);
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 	}
 }
@@ -861,74 +861,74 @@ void TS9347wVRAM::INY(){
 void TS9347wVRAM::IND(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 			this->cmd_step=2;
 			break;
 		case 2:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				switch (this->Rx[0].load(std::memory_order_relaxed)&0x07){
+			if ((bool)(this->Rx[0]&0x08)){//read
+				switch (this->Rx[0]&0x07){
 					case 0:
-						if ((bool)(this->TGS.load(std::memory_order_relaxed)&0x80)) this->Rx[1].store(0,std::memory_order_relaxed);//undefined value in 80C mode (for my IC 0x00 or 0xBF)
+						if ((bool)(this->TGS&0x80)) this->Rx[1]=0;//undefined value in 80C mode (for my IC 0x00 or 0xBF)
 						else{
 						{
 							constexpr unsigned short cso[4]={0,0,1280,2560};
-							unsigned char c=(this->Rx[6].load(std::memory_order_relaxed)&0x1F)<<2;
-							unsigned char slice=this->Rx[7].load(std::memory_order_relaxed);
+							unsigned char c=(this->Rx[6]&0x1F)<<2;
+							unsigned char slice=this->Rx[7];
 							c|=slice&0x03;
-							if ((slice&0xC0)==0xC0&&c>=32) this->Rx[1].store(0,std::memory_order_relaxed);
+							if ((slice&0xC0)==0xC0&&c>=32) this->Rx[1]=0;
 							else{
 								unsigned short p=cso[slice>>6];
 								slice=(slice>>2)&0x0F;
-								if (slice>=10) this->Rx[1].store(0,std::memory_order_relaxed);
+								if (slice>=10) this->Rx[1]=0;
 								else{
 									p+=c*10+(slice&0x3F);
-									this->Rx[1].store(this->ROM_CHARSET[p].load(std::memory_order_relaxed),std::memory_order_relaxed);
+									this->Rx[1]=this->ROM_CHARSET[p];
 								}
 							}
 						}
 						}
 						break;
 					case 1:
-						this->Rx[1].store(this->TGS.load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->Rx[1]=this->TGS;
 						break;
 					case 2:
-						this->Rx[1].store(this->MAT.load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->Rx[1]=this->MAT;
 						break;
 					case 3:
-						this->Rx[1].store(this->PAT.load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->Rx[1]=this->PAT;
 						break;
 					case 4:
-						this->Rx[1].store(this->DOR.load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->Rx[1]=this->DOR;
 						break;
 					case 7:
-						this->Rx[1].store(this->ROR.load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->Rx[1]=this->ROR;
 						break;
 				}
 			}
 			else{//write
-				switch (this->Rx[0].load(std::memory_order_relaxed)&0x07){
+				switch (this->Rx[0]&0x07){
 					case 1:
-						this->TGS.store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->TGS=this->Rx[1];
 						break;
 					case 2:
-						this->MAT.store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->MAT=this->Rx[1];
 						break;
 					case 3:
-						this->PAT.store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->PAT=this->Rx[1];
 						break;
 					case 4:
-						this->DOR.store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->DOR=this->Rx[1];
 						break;
 					case 7:
-						this->ROR.store(this->Rx[1].load(std::memory_order_relaxed),std::memory_order_relaxed);
+						this->ROR=this->Rx[1];
 						break;
 				}
 			}
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)) this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			this->cmd_step++;
 			break;
 		case 3:
@@ -938,31 +938,31 @@ void TS9347wVRAM::IND(){
 }
 
 void TS9347wVRAM::MVB(){
-	int s=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08);
-	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
+	int s=!(bool)(this->Rx[0]&0x08);
+	int d=!(bool)(this->Rx[0]&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=2;
 			break;
 		case 2:
 			if(this->incrementX(s)){
-				this->STATUS.fetch_or((unsigned char)(s?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(s?this->LXm_MASK:this->LXa_MASK);
 			}
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=4;
 			break;
 		case 4:
 			if(this->incrementX(d)){
-				this->STATUS.fetch_or((unsigned char)(d?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(d?this->LXm_MASK:this->LXa_MASK);
 			}
 			{
-				unsigned char end=this->STATUS.load(std::memory_order_relaxed)&(this->LXm_MASK|this->LXa_MASK);
+				unsigned char end=this->STATUS&(this->LXm_MASK|this->LXa_MASK);
 				if ((bool)end){
-					if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){
+					if ((bool)(this->Rx[0]&0x02)){
 						if ((bool)(end&this->LXm_MASK)) this->incrementY(true);
 						if ((bool)(end&this->LXa_MASK)) this->incrementY(false);
 					}
@@ -974,21 +974,21 @@ void TS9347wVRAM::MVB(){
 			}
 			[[fallthrough]];
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 5:
-			this->STATUS.fetch_and((unsigned char)~(this->BUSY_MASK|this->RESET_MASK),std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~(this->BUSY_MASK|this->RESET_MASK);
 			break;
 	}
 }
 
 void TS9347wVRAM::MVD(){
-	int s=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08);
-	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
+	int s=!(bool)(this->Rx[0]&0x08);
+	int d=!(bool)(this->Rx[0]&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=2;
 			break;
 		case 2:
@@ -996,7 +996,7 @@ void TS9347wVRAM::MVD(){
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=4;
 			break;
 		case 4:
@@ -1004,29 +1004,29 @@ void TS9347wVRAM::MVD(){
 			this->cmd_step=5;
 			break;
 		case 5:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=6;
 			break;
 		case 6:
 			this->addB(s,3);
 			if(this->incrementX(s)){
-				this->STATUS.fetch_or((unsigned char)(s?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(s?this->LXm_MASK:this->LXa_MASK);
 			}
 			this->cmd_step=7;
 			break;
 		case 7:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=8;
 			break;
 		case 8:
 			this->addB(d,3);
 			if(this->incrementX(d)){
-				this->STATUS.fetch_or((unsigned char)(d?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(d?this->LXm_MASK:this->LXa_MASK);
 			}
 			{
-				unsigned char end=this->STATUS.load(std::memory_order_relaxed)&(this->LXm_MASK|this->LXa_MASK);
+				unsigned char end=this->STATUS&(this->LXm_MASK|this->LXa_MASK);
 				if ((bool)end){
-					if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){
+					if ((bool)(this->Rx[0]&0x02)){
 						if ((bool)(end&this->LXm_MASK)) this->incrementY(true);
 						if ((bool)(end&this->LXa_MASK)) this->incrementY(false);
 					}
@@ -1038,21 +1038,21 @@ void TS9347wVRAM::MVD(){
 			}
 			[[fallthrough]];
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 9:
-			this->STATUS.fetch_and((unsigned char)~(this->BUSY_MASK|this->RESET_MASK),std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~(this->BUSY_MASK|this->RESET_MASK);
 			break;
 	}
 }
 
 void TS9347wVRAM::MVT(){
-	int s=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08);
-	int d=!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x04);
+	int s=!(bool)(this->Rx[0]&0x08);
+	int d=!(bool)(this->Rx[0]&0x04);
 	switch (this->cmd_step){
 		case 1:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=2;
 			break;
 		case 2:
@@ -1060,7 +1060,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=3;
 			break;
 		case 3:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=4;
 			break;
 		case 4:
@@ -1068,7 +1068,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=5;
 			break;
 		case 5:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=6;
 			break;
 		case 6:
@@ -1076,7 +1076,7 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=7;
 			break;
 		case 7:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=8;
 			break;
 		case 8:
@@ -1084,29 +1084,29 @@ void TS9347wVRAM::MVT(){
 			this->cmd_step=9;
 			break;
 		case 9:
-			this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(s)],std::memory_order_relaxed);
+			this->Rx[1]=this->VRAM[this->pointer2RAMAddress(s)];
 			this->cmd_step=10;
 			break;
 		case 10:
 			this->addB(s,2);
 			if(this->incrementX(s)){
-				this->STATUS.fetch_or((unsigned char)(s?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(s?this->LXm_MASK:this->LXa_MASK);
 			}
 			this->cmd_step=11;
 			break;
 		case 11:
-			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(d)]=this->Rx[1];
 			this->cmd_step=12;
 			break;
 		case 12:
 			this->addB(d,2);
 			if(this->incrementX(d)){
-				this->STATUS.fetch_or((unsigned char)(d?this->LXm_MASK:this->LXa_MASK));
+				this->STATUS|=(unsigned char)(d?this->LXm_MASK:this->LXa_MASK);
 			}
 			{
-				unsigned char end=this->STATUS.load(std::memory_order_relaxed)&(this->LXm_MASK|this->LXa_MASK);
+				unsigned char end=this->STATUS&(this->LXm_MASK|this->LXa_MASK);
 				if ((bool)end){
-					if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){
+					if ((bool)(this->Rx[0]&0x02)){
 						if ((bool)(end&this->LXm_MASK)) this->incrementY(true);
 						if ((bool)(end&this->LXa_MASK)) this->incrementY(false);
 					}
@@ -1118,11 +1118,11 @@ void TS9347wVRAM::MVT(){
 			}
 			[[fallthrough]];
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 13:
-			this->STATUS.fetch_and((unsigned char)~(this->BUSY_MASK|this->RESET_MASK),std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~(this->BUSY_MASK|this->RESET_MASK);
 			break;
 	}
 }
@@ -1130,33 +1130,33 @@ void TS9347wVRAM::MVT(){
 void TS9347wVRAM::TBM(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 4:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
-				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
+				this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			}
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(true)){
 					this->incrementY(true);
-					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				}
 			}
 			else if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){//not documented
-				this->STATUS.fetch_or((this->Rx[1].load(std::memory_order_relaxed)&0x80)>>4,std::memory_order_relaxed);//R1_7
+			if ((bool)(this->Rx[0]&0x02)){//not documented
+				this->STATUS|=(this->Rx[1]&0x80)>>4;//R1_7
 			}
 			break;
 	}
@@ -1165,32 +1165,32 @@ void TS9347wVRAM::TBM(){
 void TS9347wVRAM::TBA(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 4:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(false)];
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
-				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1];
+				this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			}
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(false)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXa_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXa_MASK;
 				}
 			}
 			else if ((this->getX(false)&39)==39){
-				this->STATUS.fetch_or(this->LXa_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXa_MASK;
 			}
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x02)){//not documented
-				this->STATUS.fetch_or((this->Rx[1].load(std::memory_order_relaxed)&0x80)>>4,std::memory_order_relaxed);//R1_7
+			if ((bool)(this->Rx[0]&0x02)){//not documented
+				this->STATUS|=(this->Rx[1]&0x80)>>4;//R1_7
 			}
 			break;
 	}
@@ -1199,27 +1199,27 @@ void TS9347wVRAM::TBA(){
 void TS9347wVRAM::KRS(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 9:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
-				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
+				this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			}
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if ((bool)(this->getB(true)&1)){
 					this->addB(true,3);
 					if (this->incrementX(true)){
-						this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+						this->STATUS|=this->Al_MASK|this->LXm_MASK;
 					}
 				}
 				else{
@@ -1227,7 +1227,7 @@ void TS9347wVRAM::KRS(){
 				}
 			}
 			else if ((this->getX(true)&39)==39&&((bool)(this->getB(true)&1))){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
 			break;
 	}
@@ -1236,7 +1236,7 @@ void TS9347wVRAM::KRS(){
 void TS9347wVRAM::KRL(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
@@ -1246,8 +1246,8 @@ void TS9347wVRAM::KRL(){
 		{
 			bool b=(bool)(this->getB(true)&1);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				
 				unsigned char a;
 				if (b){
@@ -1262,32 +1262,32 @@ void TS9347wVRAM::KRL(){
 					a|=a>>4;
 					this->addB(true,2);
 				}
-				this->Rx[3].store(a,std::memory_order_relaxed);
+				this->Rx[3]=a;
 				
 				this->late_cmd_end=true;
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 				
 				if (b){
 					this->incrementB(true);
 					this->VRAM[this->pointer2RAMAddress(true)]=(this->VRAM[this->pointer2RAMAddress(true)]&0xF0)|
-															   (this->Rx[3].load(std::memory_order_relaxed)&0x0F);
+															   (this->Rx[3]&0x0F);
 					this->addB(true,3);
 				}
 				else{
 					this->addB(true,2);
 					this->VRAM[this->pointer2RAMAddress(true)]=(this->VRAM[this->pointer2RAMAddress(true)]&0x0F)|
-															   (this->Rx[3].load(std::memory_order_relaxed)&0xF0);
+															   (this->Rx[3]&0xF0);
 					this->addB(true,2);
 				}
 			}
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (b){
 					this->addB(true,3);
 					if (this->incrementX(true)){
-						this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+						this->STATUS|=this->Al_MASK|this->LXm_MASK;
 					}
 				}
 				else{
@@ -1295,7 +1295,7 @@ void TS9347wVRAM::KRL(){
 				}
 			}
 			else if ((this->getX(true)&39)==39&&b){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
 			
 			this->cmd_step++;
@@ -1310,36 +1310,36 @@ void TS9347wVRAM::KRL(){
 void TS9347wVRAM::TSM(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 3:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(true)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 			}
 			
 			this->addB(true,3);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(true)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				}
 			}
 			else if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
-			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){
-				this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if (!(bool)(this->Rx[0]&0x08)){
+				this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			}
 			
 			this->cmd_step++;
@@ -1353,35 +1353,35 @@ void TS9347wVRAM::TSM(){
 void TS9347wVRAM::TSA(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 3:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(false)];
 				this->incrementB(false);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(false)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1];
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2];
 			}
 			
 			this->addB(false,3);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(false)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXa_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXa_MASK;
 				}
 			}
 			else if ((this->getX(false)&39)==39){
-				this->STATUS.fetch_or(this->LXa_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXa_MASK;
 			}
-			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if (!(bool)(this->Rx[0]&0x08)) this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			
 			this->cmd_step++;
 			break;
@@ -1394,34 +1394,34 @@ void TS9347wVRAM::TSA(){
 void TS9347wVRAM::CLS(){//timmings not accurate in read mode
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 3:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(true)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 			}
 			
 			this->addB(true,3);
 			
 			if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				this->cmd_step++;
 			}
 			else{
 				this->cmd_step=0;
 			}
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
+			if ((bool)(this->Rx[0]&0x01)) this->incrementX(true);
 			break;
 		case 5:
 			this->incrementY(true);
@@ -1433,39 +1433,39 @@ void TS9347wVRAM::CLS(){//timmings not accurate in read mode
 void TS9347wVRAM::TLM(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 4:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[3]=this->VRAM[this->pointer2RAMAddress(true)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3];
 			}
 			
 			this->addB(true,2);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(true)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				}
 			}
 			else if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
-			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if (!(bool)(this->Rx[0]&0x08)) this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			
 			this->cmd_step++;
 			break;
@@ -1478,39 +1478,39 @@ void TS9347wVRAM::TLM(){
 void TS9347wVRAM::TLA(){
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 4:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(false)];
 				this->incrementB(false);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(false)];
 				this->incrementB(false);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(false)],std::memory_order_relaxed);
+				this->Rx[3]=this->VRAM[this->pointer2RAMAddress(false)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[1];
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[2];
 				this->incrementB(false);
-				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[3].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(false)]=this->Rx[3];
 			}
 			
 			this->addB(false,2);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(false)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				}
 			}
 			else if ((this->getX(false)&39)==39){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
-			if (!(bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if (!(bool)(this->Rx[0]&0x08)) this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			
 			this->cmd_step++;
 			break;
@@ -1523,38 +1523,38 @@ void TS9347wVRAM::TLA(){
 void TS9347wVRAM::CLL(){//timmings not accurate in read mode
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 4:
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x08)){//read
-				this->Rx[1].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			if ((bool)(this->Rx[0]&0x08)){//read
+				this->Rx[1]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[2].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[2]=this->VRAM[this->pointer2RAMAddress(true)];
 				this->incrementB(true);
-				this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+				this->Rx[3]=this->VRAM[this->pointer2RAMAddress(true)];
 			}
 			else{
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 				this->incrementB(true);
-				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3].load(std::memory_order_relaxed);
+				this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[3];
 			}
 			
 			this->addB(true,2);
 			
 			if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				this->cmd_step++;
 			}
 			else{
 				this->cmd_step=0;
 			}
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
+			if ((bool)(this->Rx[0]&0x01)) this->incrementX(true);
 			break;
 		case 6:
 			this->incrementY(true);
@@ -1566,28 +1566,28 @@ void TS9347wVRAM::CLL(){//timmings not accurate in read mode
 void TS9347wVRAM::KRG_w(){//write only implementation to simplify timmings / read is like TLM
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 5:
-			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 			this->incrementB(true);
-			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			this->Rx[3]=this->VRAM[this->pointer2RAMAddress(true)];
 			
 			this->addB(true,2);
 			
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)){//inc
+			if ((bool)(this->Rx[0]&0x01)){//inc
 				if (this->incrementX(true)){
-					this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				}
 			}
 			else if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 			}
 			this->late_cmd_end=true;
 			break;
@@ -1597,29 +1597,29 @@ void TS9347wVRAM::KRG_w(){//write only implementation to simplify timmings / rea
 void TS9347wVRAM::CLG_w(){//write only implementation to simplify timmings
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		default:
 			this->cmd_step++;
 			break;
 		case 6:
-			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[1];
 			this->incrementB(true);
-			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2].load(std::memory_order_relaxed);
+			this->VRAM[this->pointer2RAMAddress(true)]=this->Rx[2];
 			this->incrementB(true);
-			this->Rx[3].store(this->VRAM[this->pointer2RAMAddress(true)],std::memory_order_relaxed);
+			this->Rx[3]=this->VRAM[this->pointer2RAMAddress(true)];
 			
 			this->addB(true,2);
 			
 			if ((this->getX(true)&39)==39){
-				this->STATUS.fetch_or(this->Al_MASK|this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->Al_MASK|this->LXm_MASK;
 				this->cmd_step++;
 			}
 			else{
 				this->cmd_step=0;
 			}
-			if ((bool)(this->Rx[0].load(std::memory_order_relaxed)&0x01)) this->incrementX(true);
+			if ((bool)(this->Rx[0]&0x01)) this->incrementX(true);
 			break;
 		case 8:
 			this->incrementY(true);
@@ -1631,20 +1631,20 @@ void TS9347wVRAM::CLG_w(){//write only implementation to simplify timmings
 void TS9347wVRAM::C1X(){//TODO: investigate timmings/changes / not accurate
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 		{
-			unsigned char cmd=this->Rx[0].load(std::memory_order_relaxed);
+			unsigned char cmd=this->Rx[0];
 			if ((bool)(cmd&0x08)){
-				this->STATUS.fetch_or(this->LXm_MASK,std::memory_order_relaxed);
+				this->STATUS|=this->LXm_MASK;
 				if ((bool)(cmd&0x01)){
 					this->incrementY(true);
-					this->STATUS.fetch_or(this->Al_MASK,std::memory_order_relaxed);
+					this->STATUS|=this->Al_MASK;
 				}
 			}
-			if (!(bool)(cmd&0x04)) this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			if (!(bool)(cmd&0x04)) this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 		}
 	}
@@ -1654,12 +1654,12 @@ void TS9347wVRAM::CAX(){//TODO: investigate timmings/changes / not accurate at a
 	//R1 (work register), R6 and R7 can change
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 		{
-			unsigned char cmd=this->Rx[0].load(std::memory_order_relaxed);
+			unsigned char cmd=this->Rx[0];
 			if ((bool)(((bool)(cmd&0x80))?(cmd&0x02):cmd)){
 				//cmd 0xA1, 0xA4 and 0xA5 mess with the video output while they are running
 				if (cmd!=0x21&&cmd!=0x24&&cmd!=0x25){
@@ -1667,7 +1667,7 @@ void TS9347wVRAM::CAX(){//TODO: investigate timmings/changes / not accurate at a
 					this->cmd_step=2;
 				}
 			}
-			else this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			else this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 		}
 		case 2:
@@ -1680,12 +1680,12 @@ void TS9347wVRAM::CAX(){//TODO: investigate timmings/changes / not accurate at a
 void TS9347wVRAM::CCX(){//MV no buffer / execution time: 2+1*n? / TODO: investigate timmings/changes / not accurate
 	switch (this->cmd_step){
 		case 0:
-			this->STATUS.fetch_and((unsigned char)~this->RESET_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->RESET_MASK;
 			this->cmd_step=1;
 			break;
 		case 1:
 		{
-			unsigned char cmd=this->Rx[0].load(std::memory_order_relaxed);
+			unsigned char cmd=this->Rx[0];
 			if ((bool)(cmd&0x02)){
 				this->incrementY(true);
 			}
@@ -1693,7 +1693,7 @@ void TS9347wVRAM::CCX(){//MV no buffer / execution time: 2+1*n? / TODO: investig
 			break;
 		}
 		case 2:
-			this->STATUS.fetch_and((unsigned char)~this->BUSY_MASK,std::memory_order_relaxed);
+			this->STATUS&=(unsigned char)~this->BUSY_MASK;
 			break;
 	}
 }
