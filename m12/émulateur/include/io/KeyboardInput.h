@@ -288,7 +288,7 @@ class KeyboardInput{
 							removeKey=i;
 						}
 						ImGui::SameLine();
-						ImGui::Selectable(this->getKeyName(i,0));
+						ImGui::Selectable(this->getKeyName(i,0),false,ImGuiSelectableFlags_SpanAllColumns|ImGuiSelectableFlags_AllowOverlap);
 						if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)){
 							ImGui::SetDragDropPayload("DND_KEY_INDEX", &n, sizeof(size_t));
 							ImGui::Text("Déplacer %s",this->getKeyName(i,0));

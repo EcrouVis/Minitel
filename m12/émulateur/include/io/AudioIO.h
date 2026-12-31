@@ -35,7 +35,7 @@ class DefaultAudioOutput: public AudioOutput{
 			ma_pcm_rb_uninit(&(this->rb));
 		}
 		
-		void AudioIn(float speaker, float handset, float buzzer){
+		void AudioIn(float speaker, float handset, float buzzer) override final{
 			if (ma_pcm_rb_available_write(&(this->rb))!=0){
 				ma_uint32 framesToWrite=1;
 				void* pMappedBuffer;

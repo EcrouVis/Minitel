@@ -1,4 +1,5 @@
 #include "circuit/TS9347.h"
+#include <cstring>
 
 //IO
 
@@ -110,14 +111,6 @@ void TS9347wVRAM::CLKTickIn(){
 void TS9347wVRAM::subscribeD(std::function<void(unsigned char)> f){this->sendD=f;}
 
 void TS9347wVRAM::subscribeVideo(std::function<unsigned char*(unsigned char*)> f){this->sendVideo=f;}
-
-//Charset ROM loading
-
-void TS9347wVRAM::setROMCharset(const unsigned char* cs){//the slice should be inverted
-	for (int i=0;i<ROM_CHARSET_SIZE;i++){
-		this->ROM_CHARSET[i]=cs[i];
-	}
-}
 
 //Display
 

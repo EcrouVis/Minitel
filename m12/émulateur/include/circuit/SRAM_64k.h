@@ -14,9 +14,6 @@ class SRAM_64k{
 		void nCSChangeIn(bool b);
 		void subscribeD(std::function<void(unsigned char)>);
 		
-		void copy(unsigned char* array);
-		void set(unsigned char* array);
-		
 		unsigned char RAM[ERAM_SIZE];
 		unsigned int last_memory_operation;
 		

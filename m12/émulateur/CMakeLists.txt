@@ -524,6 +524,10 @@ target_sources(m12
 		include/io/NotificationServer.h
 		include/io/AudioIO.h
 		include/io/FileAccess.h
+		include/circuit/MemoryManagerInterface.h
+		include/io/CharsetSelector.h
+		include/io/ROMSelector.h
+		include/io/RAMSelector.h
 		
 		include/icon/M12_icon_square.png.h
 		

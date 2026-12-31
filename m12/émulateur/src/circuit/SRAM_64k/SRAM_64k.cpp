@@ -46,10 +46,3 @@ void SRAM_64k::updateState(){
 		}
 	}
 }
-
-void SRAM_64k::copy(unsigned char* array){
-	memcpy(array,this->RAM,ERAM_SIZE);
-}
-void SRAM_64k::set(unsigned char* array){
-	memcpy(this->RAM,array,ERAM_SIZE);
-}

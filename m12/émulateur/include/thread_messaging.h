@@ -43,6 +43,10 @@ enum video_emulator{
 	RTC_NETWORK_CALL,
 	VIDEO_OUTPUT,
 	AUDIO_OUTPUT,
+	ERAM_MANAGER,
+	EROM_MANAGER,
+	CHARSET_MANAGER,
+	RELOAD_CHARSET,
 	SPECIAL//for testing purpose
 };
 

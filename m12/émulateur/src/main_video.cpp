@@ -49,6 +49,9 @@
 
 #include "io/FileAccess.h"
 #include "video/FileSelector.h"
+#include "io/CharsetSelector.h"
+#include "io/ROMSelector.h"
+#include "io/RAMSelector.h"
 
 #include "cJSON/cJSON.h"
 
@@ -102,29 +105,20 @@ class M12Window{
 			ms.p=(void*)&(this->Audio.RTCAudio);
 			this->p_mb_circuit->send(&ms);
 			
+			ms.cmd=CHARSET_MANAGER;
+			ms.p=(void*)&(this->charset);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=EROM_MANAGER;
+			ms.p=(void*)&(this->rom);
+			this->p_mb_circuit->send(&ms);
+			
+			ms.cmd=ERAM_MANAGER;
+			ms.p=(void*)&(this->ram);
+			this->p_mb_circuit->send(&ms);
+			
 			bool fullscreen=false;
 			double fontDPI=1;
-			
-			//RAM and ROM selection callbacks
-			this->RAMS.setCallback([this](char* f){
-				if (f==NULL) unloadM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->eram));
-				else loadRAM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->eram),f);
-			});
-			this->ROMS.setCallback([this](char* f){
-				if (f==NULL){
-					unloadM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->erom));
-					this->RAMS.setDir(RAM_PATH);
-				}
-				else{
-					loadROM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->erom),f);
-					std::filesystem::path p(RAM_PATH);
-					p/=std::filesystem::path(f).filename();
-					this->RAMS.setDir(p.string().c_str());
-				}
-			});
-			this->CHRS.setCallback([this](char* f){
-				this->setCharset(f);
-			});
 			
 			//theme selection callback
 			this->THMS.setCallback([this](char* f){
@@ -273,26 +267,19 @@ class M12Window{
 					subconfig=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"Emulation");
 					
 					//load rom
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"ROM file");
-					if (cJSON_IsString(c_param)){
-						this->ROMS.Select(c_param->valuestring);
-					}
-					//load ram
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"RAM file");
-					if (cJSON_IsString(c_param)){
-						if (strcmp(c_param->valuestring,"")==0){
-							this->RAMS.Select(NULL);
-						}
-						this->RAMS.Select(c_param->valuestring);
-					}
+					this->rom.importConfig(subconfig);
+					if (this->rom.getSelected()==NULL) this->ram.setDir(RAM_PATH);
 					else{
-						this->RAMS.Select(NULL);
+						std::filesystem::path p(RAM_PATH);
+						p/=std::filesystem::path(this->rom.getSelected()).filename();
+						this->ram.setDir(p.string().c_str());
 					}
-					//load rom
-					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"Character set file");
-					if (cJSON_IsString(c_param)){
-						this->CHRS.Select(c_param->valuestring);
-					}
+					
+					//load ram
+					this->ram.importConfig(subconfig);
+					
+					//load charset
+					this->charset.importConfig(subconfig);
 					//start if possible later when emulator ready
 					
 					//Update
@@ -380,6 +367,10 @@ class M12Window{
 			getNotificationServer()->notify(msg,ImVec4(0,1,1,1));
 			
 			this->keyboardIndicator.Init();
+			
+			ms.cmd=RELOAD_CHARSET;
+			ms.p=NULL;
+			this->p_mb_circuit->send(&ms);
 		}
 		~M12Window(){
 			
@@ -400,12 +391,9 @@ class M12Window{
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"Emulation");
 			if (JSONSubconfig1!=NULL){
 				cJSON_AddBoolToObject(JSONSubconfig1,"auto start",this->PARAMETERS.p_gState->minitelOn.load(std::memory_order_relaxed));
-				if (this->ROMS.getSelected()==NULL) cJSON_AddStringToObject(JSONSubconfig1,"ROM file","");
-				else cJSON_AddStringToObject(JSONSubconfig1,"ROM file",this->ROMS.getSelected());
-				if (this->RAMS.getSelected()==NULL) cJSON_AddStringToObject(JSONSubconfig1,"RAM file","");
-				else cJSON_AddStringToObject(JSONSubconfig1,"RAM file",this->RAMS.getSelected());
-				if (this->CHRS.getSelected()==NULL) cJSON_AddStringToObject(JSONSubconfig1,"Character set file","");
-				else cJSON_AddStringToObject(JSONSubconfig1,"Character set file",this->CHRS.getSelected());
+				this->rom.exportConfig(JSONSubconfig1);
+				this->ram.exportConfig(JSONSubconfig1);
+				this->charset.exportConfig(JSONSubconfig1);
 			}
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"IO");
 			if (JSONSubconfig1!=NULL){
@@ -472,10 +460,6 @@ class M12Window{
 			ms.cmd=EMU_SHUTDOWN;//if there is samples to proceed, the emulation thread continue and exit, else it timeout then exit
 			this->p_mb_circuit->send(&ms);
 			
-			//RAM and ROM files
-			unloadM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->eram));
-			unloadM(this->PARAMETERS.p_gState->p_thread_mutex,&(this->PARAMETERS.p_gState->erom));
-			
 			//imgui
 			ImGui_ImplOpenGL3_Shutdown();
 			ImGui_ImplGlfw_Shutdown();
@@ -523,10 +507,6 @@ class M12Window{
 							this->PARAMETERS.debug.vreg.TGS=&(((TS9347wVRAM*)ms.p)->TGS);
 							this->PARAMETERS.debug.vreg.PAT=&(((TS9347wVRAM*)ms.p)->PAT);
 							this->PARAMETERS.debug.vreg.MAT=&(((TS9347wVRAM*)ms.p)->MAT);
-							
-							this->PARAMETERS.io.crt.ts9347=ms.p;
-							
-							this->setCharset(this->CHRS.getSelected());
 							break;
 						}
 						case UC:
@@ -618,10 +598,10 @@ class M12Window{
 									cJSON* json_o=cJSON_GetObjectItemCaseSensitive(json_subconfig,"RAM file");
 									bool start=true;
 									if (cJSON_IsString(json_o)){
-										start=start||!(strcmp(json_o->valuestring,"")==0||strcmp(json_o->valuestring,this->RAMS.getSelected())==0);
+										start=start||!(strcmp(json_o->valuestring,"")==0||strcmp(json_o->valuestring,this->ram.getSelected())==0);
 									}
 									else start=false;
-									if(this->ROMS.getSelected()==NULL) start=false;
+									if(this->rom.getSelected()==NULL) start=false;
 									json_o=cJSON_GetObjectItemCaseSensitive(json_subconfig,"auto start");
 									if (cJSON_IsBool(json_o)&&cJSON_IsTrue(json_o)&&start){
 										ms.cmd=EMU_ON;
@@ -647,9 +627,9 @@ class M12Window{
 		GLFWwindow* window;
 		Parameters PARAMETERS;
 		const Parameters default_parameters;
-		RAMSelector RAMS=RAMSelector(RAM_PATH);
-		ROMSelector ROMS=ROMSelector(ROM_PATH);
-		CharsetSelector CHRS=CharsetSelector(RESOURCE_PATH);
+		RAMSelector ram=RAMSelector(RAM_PATH);
+		ROMSelector rom=ROMSelector(ROM_PATH);
+		CharsetSelector charset=CharsetSelector(RESOURCE_PATH);
 		ThemeSelector THMS=ThemeSelector(THEME_PATH);
 		ThemeNameInput THMNI=ThemeNameInput(THEME_PATH);
 		TranslationTableSelector TTS=TranslationTableSelector(KEYBOARD_PATH);
@@ -803,25 +783,25 @@ class M12Window{
 					if (disable_load_memory) ImGui::BeginDisabled();
 						
 						ImGui::SeparatorText("Mémoire ROM du minitel");
-						this->ROMS.widget();
+						if (this->rom.widget()){
+							if (this->rom.getSelected()==NULL) this->ram.setDir(RAM_PATH);
+							else{
+								std::filesystem::path p(RAM_PATH);
+								p/=std::filesystem::path(this->rom.getSelected()).filename();
+								this->ram.setDir(p.string().c_str());
+							}
+						}
 						
 						ImGui::SeparatorText("Profil - Mémoire RAM du minitel");
-						this->RAMS.widget();
+						this->ram.widget();
 					
 					if (disable_load_memory) ImGui::EndDisabled();
 						
 					ImGui::SeparatorText("Jeu de caractères");
-					this->CHRS.widget();
-					if (this->CHRS.getSelected()!=NULL&&this->PARAMETERS.io.crt.error_loading_texture){
-						ImGui::TextColored(ImVec4(1, 0, 0, 1), "La texture pour l'affichage vidéo n'a pas chargé.");
-						constexpr char m1[]="Veuillez vérifier que ";
-						constexpr char m2[]=" existe ou n'est pas corrompu.";
-						char* message=(char*)malloc(sizeof(m1)+sizeof(m2)+strlen(this->CHRS.getSelected())*sizeof(char)+1);
-						strcpy(message,m1);
-						strcat(message,this->CHRS.getSelected());
-						strcat(message,m2);
-						ImGui::TextColored(ImVec4(1, 0, 0, 1), "%s", message);
-						free(message);
+					if (this->charset.widget()){
+						thread_message ms;
+						ms.cmd=RELOAD_CHARSET;
+						this->p_mb_circuit->send(&ms);
 					}
 					
 					ImGui::SeparatorText("Contrôle de l'application");
@@ -840,11 +820,6 @@ class M12Window{
 					ImGui::SeparatorText("Clavier");
 					if (ImGui::TreeNode("Clavier physique")){
 						this->TTS.widget();
-						if (this->PARAMETERS.io.keyboard.num_lock){
-							ImGui::Indent();
-							ImGui::TextColored(ImVec4(1, 0, 0, 1), "Verr. Num. semble être activé. Certains charactères pouraient être inacessibles.");
-							ImGui::Unindent();
-						}
 						if (ImGui::TreeNode("Editeur de touches")){
 							this->TTNI.widget();
 							this->keyboardInput.InputTranslationWidget();
@@ -1058,71 +1033,11 @@ class M12Window{
 			//free(path);
 		}
 		
-		void setCharset(const char* cs){
-			if (this->PARAMETERS.io.crt.ts9347==NULL) return;
-			//constexpr char p2[]="/TS9347_Texture_Character_Set_Datasheet.bmp";
-			//char* path=(char*)malloc(sizeof(p2)+sizeof(RESOURCE_PATH)+1);
-			//strcpy(path,RESOURCE_PATH);
-			//strcat(path,p2);
-			//static const char* path=DATA_PATH"/ressources/TS9347_Texture_Character_Set_Datasheet.bmp";
-			if (cs==NULL||strlen(cs)==0||!std::filesystem::is_regular_file(cs)){
-				getNotificationServer()->notify("La texture pour l'affichage vidéo est manquante.",ImVec4(1,0,0,1));
-				this->PARAMETERS.io.crt.error_loading_texture=true;
-				//printf("!null\n");
-			}
-			else{
-				int width, height, nrChannels;
-				unsigned char *data = stbi_load(cs, &width, &height, &nrChannels, 1);
-				//free(path);
-				if (data==NULL){
-					getNotificationServer()->notify("La texture pour l'affichage vidéo n'a pas chargé correctement.",ImVec4(1,0,0,1));
-					this->PARAMETERS.io.crt.error_loading_texture=true;
-				}
-				else{
-					this->PARAMETERS.io.crt.error_loading_texture=false;
-					int nW=width/8;
-					int nH=height/10;
-					int n=288;
-					unsigned char d[288*10]={0};
-					if ((nW*nH)<n) n=nW*nH;
-					if (nH>nW){
-						for (int i=0;i<n;i++){//char i
-							int j=(i%nH)*10*width+(i/nH)*8;//char 0,0 position
-							for (int s=0;s<10;s++){//slice
-								unsigned char sd=0;
-								for (int k=0;k<8;k++){//pixel in slice
-									sd=(sd>>1)|((data[j+s*width+k]==0)?0:0x80);
-								}
-								d[i*10+s]=sd;
-							}
-						}
-					}
-					else{
-						for (int i=0;i<n;i++){//char i
-							int j=(i%nW)*8+(i/nW)*10*width;//char 0,0 position
-							for (int s=0;s<10;s++){//slice
-								unsigned char sd=0;
-								for (int k=0;k<8;k++){//pixel in slice
-									sd=(sd>>1)|((data[j+s*width+k]==0)?0:0x80);
-								}
-								d[i*10+s]=sd;
-							}
-						}
-					}
-					((TS9347wVRAM*)this->PARAMETERS.io.crt.ts9347)->setROMCharset(d);
-						
-					stbi_image_free(data);
-				}
-			}
-			
-		}
-		
 		static void error_callback(int error, const char* description){
 			fprintf(stderr, "Error: %s\n", description);
 		}
 		static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods){
 			M12Window* p_M12Window=(M12Window*)glfwGetWindowUserPointer(window);
-			p_M12Window->PARAMETERS.io.keyboard.num_lock=(bool)(mods&GLFW_MOD_NUM_LOCK);
 			
 			ImGuiIO& io=ImGui::GetIO();
 			if ((!io.WantCaptureKeyboard)||action==GLFW_RELEASE){

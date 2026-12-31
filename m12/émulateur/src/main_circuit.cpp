@@ -23,6 +23,7 @@
 #include "circuit/RTC/RTCNetwork.h"
 #include "circuit/VideoInterface.h"
 #include "circuit/AudioInterface.h"
+#include "circuit/MemoryManagerInterface.h"
 
 #include "desktop/thread_affinity.h"
 
@@ -49,6 +50,10 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	SimplifiedMinitelNetwork smn;
 	RTCNetwork rtcn;
+	
+	MemoryManager* chmm=NULL;
+	MemoryManager* rommm=NULL;
+	MemoryManager* rammm=NULL;
 	
 	/*RTCServiceMessage rtcm;
 	rtcn.subscribeService((RTCService*)&rtcm);*/
@@ -217,26 +222,32 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	cpld.subscribePIO(std::cref(CPLDIObus));
 	
-	auto RSTwire=[&uc,p_mb_video,p_gState,&eram,&kb](bool b){
-		uc.ResetChangeIn(b);
+	auto RSTwire=[&uc,p_mb_video,p_gState,&eram,&erom,&kb,&rammm,&rommm](bool b){
 		static bool bp=true;
 		if ((!b)&&bp){
+			p_gState->minitelOn.store(true,std::memory_order_release);
+			
+			if (rommm!=NULL) rommm->loadMemory(erom.eROM);
+			if (rammm!=NULL) rammm->loadMemory(eram.RAM);
+			
 			//printf("reboot\n");
 			thread_message ms_p_notif;
 			ms_p_notif.cmd=NOTIFICATION_REBOOT;
 			p_mb_video->send(&ms_p_notif);
 		}
-		else if((!bp)&&b){//save ram state
+		
+		uc.ResetChangeIn(b);
+		
+		if((!bp)&&b){//save ram state
 			//printf("power down\n");
-			static unsigned char eram_cpy[ERAM_SIZE];
-			eram.copy((unsigned char*)eram_cpy);
-			writeM(p_gState->p_thread_mutex,p_gState->eram,eram_cpy,ERAM_SIZE);
+			
+			if (rammm!=NULL) rammm->saveMemory(eram.RAM);
 			
 			kb.Reset();
+			
+			p_gState->minitelOn.store(false,std::memory_order_release);
 		}
 		bp=b;
-		p_gState->minitelOn.store(!b,std::memory_order_release);
-			
 	};
 	cpld.subscribeRST(RSTwire);
 	
@@ -313,7 +324,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&eram,&erom,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vio,&auo](){
+	auto checkMB=[p_mb_circuit,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vio,&auo,&chmm,&video,&rommm,&rammm](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -321,36 +332,9 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 		while (p_mb_circuit->receive(&ms)){
 			switch(ms.cmd){
 				case EMU_ON:
-				{
-					static unsigned char erom_cpy[EROM_SIZE];//static var to avoid reinitializing at each loop even if there is no messages (because gcc optimizations)
-					static unsigned char eram_cpy[ERAM_SIZE];
-					size_t s=0;
-					//load rom/ram files
-					s=readM(p_gState->p_thread_mutex,p_gState->erom,erom_cpy,EROM_SIZE);
-					switch (s){
-						case 0:
-							printf("fail to read all the content of the rom file\n");
-							break;
-						case 1 ... (EROM_SIZE>>2):
-							printf("16bits address rom\n");
-							memcpy(&(erom_cpy[EROM_SIZE>>2]),erom_cpy,EROM_SIZE>>2);
-							memcpy(&(erom_cpy[EROM_SIZE>>1]),erom_cpy,EROM_SIZE>>1);
-							break;
-						case (EROM_SIZE>>2)+1 ... (EROM_SIZE>>1):
-							printf("17bits address rom\n");
-							memcpy(&(erom_cpy[EROM_SIZE>>1]),erom_cpy,EROM_SIZE>>1);
-							break;
-						default:
-							printf("18bits address rom\n");
-							break;
-					}
-					erom.set((unsigned char*)erom_cpy);
-					s=readM(p_gState->p_thread_mutex,p_gState->eram,eram_cpy,ERAM_SIZE);
-					eram.set((unsigned char*)eram_cpy);
 					//reset
 					wt.PWRChangeIn(true);
 					break;
-				}
 				case EMU_OFF:
 					//wait RST signal before saving the ram
 					modem.Reset();
@@ -380,9 +364,21 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 				case AUDIO_OUTPUT:
 					auo=(AudioOutput*)(ms.p);
 					break;
-				default:
-					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
+				case ERAM_MANAGER:
+					rammm=(MemoryManager*)(ms.p);
 					break;
+				case EROM_MANAGER:
+					rommm=(MemoryManager*)(ms.p);
+					break;
+				case CHARSET_MANAGER:
+					chmm=(MemoryManager*)(ms.p);
+					break;
+				case RELOAD_CHARSET:
+					if (chmm!=NULL) chmm->loadMemory(video.ROM_CHARSET);
+					break;
+				/*default:
+					fprintf(stdout,"unknown cmd %i\n",ms.cmd);
+					break;*/
 			}
 		}
 	};

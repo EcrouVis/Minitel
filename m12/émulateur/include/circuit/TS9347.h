@@ -32,13 +32,12 @@ class TS9347wVRAM{
 		void subscribeD(std::function<void(unsigned char)> f);
 		void subscribeVideo(std::function<unsigned char*(unsigned char*)> f);
 		
-		void setROMCharset(const unsigned char* cs);
-		
 		std::function<void(unsigned char,unsigned char,bool)> debug_cmd=[](unsigned char a,unsigned char d,bool r){};
 		
 		unsigned char VIDEO_OUTPUT[VIDEO_FRAME_SIZE];//format byte: ABGR ABGR
 		unsigned char* VIDEO_ptr=VIDEO_OUTPUT;
 		unsigned char VRAM[VRAM_SIZE];
+		unsigned char ROM_CHARSET[ROM_CHARSET_SIZE]={0};
 		
 		unsigned char STATUS=0;
 		unsigned char Rx[8]={0,0,0,0,0,0,0,0};//COMMAND,R1,R2,..,R7
@@ -64,7 +63,6 @@ class TS9347wVRAM{
 		bool RnW;//write low
 		bool nCS;//chip select
 		
-		unsigned char ROM_CHARSET[ROM_CHARSET_SIZE]={0};
 		unsigned char ROW_BUFFER[128];
 		bool shift_slice=false;//double length
 		

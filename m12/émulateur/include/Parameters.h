@@ -77,19 +77,10 @@ struct P_ImGui{
 	int window_size[2]={640,480};
 	
 };
-struct P_Keyboard{
-	bool num_lock=false;
-};
-struct P_CRT{
-	bool error_loading_texture=false;
-	void* ts9347=NULL;
-};
 struct P_Other{
 	std::atomic_bool* os_rtc=NULL;
 };
 struct P_IO{
-	P_Keyboard keyboard;
-	P_CRT crt;
 	P_Other other;
 };
 struct P_Debug{
