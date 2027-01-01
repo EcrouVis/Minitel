@@ -17,8 +17,6 @@
 #include "circuit/debug/dbg_TS9347.h"
 #include "circuit/debug/decomp_m12_rom.h"
 
-#include "io/FileAccess.h"
-
 #include "circuit/DIN5/MinitelNetwork.h"
 #include "circuit/RTC/RTCNetwork.h"
 #include "circuit/VideoInterface.h"

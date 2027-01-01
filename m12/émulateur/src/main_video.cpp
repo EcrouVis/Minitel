@@ -38,7 +38,6 @@
 
 #include <vector>
 
-#include "license.h"
 #include "io/NotificationServer.h"
 #include "video/MemoryWindow.h"
 #include "Parameters.h"
@@ -46,8 +45,8 @@
 #include "io/KeyboardIndicator.h"
 #include "io/KeyboardInput.h"
 #include "io/AudioIO.h"
+#include "io/RTCConfig.h"
 
-#include "io/FileAccess.h"
 #include "video/FileSelector.h"
 #include "io/CharsetSelector.h"
 #include "io/ROMSelector.h"
@@ -59,9 +58,9 @@
 
 #include "desktop/data_path.h"
 #include "encoding.h"
-#include "video/UpdateChecker.h"
 
 #include "UIStyleColors.h"
+#include "video/AboutM12.h"
 
 
 
@@ -209,10 +208,10 @@ class M12Window{
 					cJSON* subconfig=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"UI");
 					
 					cJSON* c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"show menu");
-					if (cJSON_IsBool(c_param)) this->PARAMETERS.imgui.show_menu=cJSON_IsTrue(c_param);
+					if (cJSON_IsBool(c_param)) this->ui.showMainMenu=cJSON_IsTrue(c_param);
 					
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"idle");
-					if (cJSON_IsBool(c_param)) this->PARAMETERS.imgui.idle=cJSON_IsTrue(c_param);
+					if (cJSON_IsBool(c_param)) this->ui.idle=cJSON_IsTrue(c_param);
 					
 					c_param=cJSON_GetObjectItemCaseSensitive(subconfig,"DPI");
 					if (cJSON_IsNumber(c_param)&&(c_param->valuedouble>=1)) fontDPI=c_param->valuedouble;
@@ -261,7 +260,7 @@ class M12Window{
 					//Other
 					subconfig2=cJSON_GetObjectItemCaseSensitive(subconfig,"Other");
 					this->AutoStart.importConfig(subconfig2);
-					//"os rtc" loaded later
+					this->rtc.importConfig(subconfig2);
 					
 					//emulation config -> last
 					subconfig=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"Emulation");
@@ -286,7 +285,7 @@ class M12Window{
 					
 					subconfig=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"Update");
 					
-					this->updateChecker.importConfig(subconfig);
+					this->about.importConfig(subconfig);
 				}
 			}
 			else{
@@ -295,7 +294,7 @@ class M12Window{
 			
 			
 			//glfw
-			glfwSetErrorCallback(this->error_callback);
+			glfwSetErrorCallback(this->window_error_callback);
 		 
 			LinuxInitHintBackend();
 			if (!glfwInit())
@@ -310,10 +309,9 @@ class M12Window{
 			if (fullscreen){
 				GLFWmonitor* monitor=glfwGetPrimaryMonitor();
 				const GLFWvidmode* mode = glfwGetVideoMode(monitor);
-				this->window = glfwCreateWindow(mode->width, mode->height, this->PARAMETERS.info.title, monitor, NULL);
+				this->window = glfwCreateWindow(mode->width, mode->height, this->about.title, monitor, NULL);
 			}
-			else this->window = glfwCreateWindow(this->PARAMETERS.imgui.window_size[0], this->PARAMETERS.imgui.window_size[1], this->PARAMETERS.info.title, NULL, NULL);
-			//this->window = glfwCreateWindow(640, 480, this->PARAMETERS.info.title, NULL, NULL);
+			else this->window = glfwCreateWindow(this->ui.windowSize[0], this->ui.windowSize[1], this->about.title, NULL, NULL);
 			if (!this->window)
 			{
 				glfwTerminate();
@@ -332,7 +330,6 @@ class M12Window{
 			glfwSetKeyCallback(this->window, this->key_callback);
 			//glfwSetCharCallback(this->window, this->char_callback);
 			glfwSetWindowCloseCallback(this->window, this->window_close_callback);
-			glfwSetErrorCallback(this->window_error_callback);
 		 
 			glfwMakeContextCurrent(this->window);
 			gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
@@ -382,8 +379,8 @@ class M12Window{
 			cJSON* JSONSubconfig2=NULL;
 			cJSON* JSONSubconfig3=NULL;
 			if (JSONSubconfig1!=NULL){
-				cJSON_AddBoolToObject(JSONSubconfig1,"show menu",this->PARAMETERS.imgui.show_menu);
-				cJSON_AddBoolToObject(JSONSubconfig1,"idle",this->PARAMETERS.imgui.idle);
+				cJSON_AddBoolToObject(JSONSubconfig1,"show menu",this->ui.showMainMenu);
+				cJSON_AddBoolToObject(JSONSubconfig1,"idle",this->ui.idle);
 				cJSON_AddNumberToObject(JSONSubconfig1,"DPI",ImGui::GetStyle().FontScaleDpi);
 				cJSON_AddBoolToObject(JSONSubconfig1,"fullscreen",glfwGetWindowMonitor(window)!=NULL);
 				cJSON_AddStringToObject(JSONSubconfig1,"theme",this->THMS.getSelected());
@@ -427,13 +424,13 @@ class M12Window{
 				}
 				JSONSubconfig2=cJSON_AddObjectToObject(JSONSubconfig1,"Other");
 				if (JSONSubconfig2!=NULL){
-					if (this->PARAMETERS.io.other.os_rtc!=NULL) cJSON_AddBoolToObject(JSONSubconfig2,"os rtc",this->PARAMETERS.io.other.os_rtc->load(std::memory_order_relaxed));
+					this->rtc.importConfig(JSONSubconfig2);
 					this->AutoStart.exportConfig(JSONSubconfig2);
 				}
 			}
 			JSONSubconfig1=cJSON_AddObjectToObject(JSONConfigOut,"Update");
 			if (JSONSubconfig1!=NULL){
-				this->updateChecker.exportConfig(JSONSubconfig1);
+				this->about.exportConfig(JSONSubconfig1);
 			}
 			char* configString=cJSON_Print(JSONConfigOut);
 			constexpr char p2[]="config.json";
@@ -544,19 +541,7 @@ class M12Window{
 							break;
 						}
 						case CPLD:
-							this->PARAMETERS.io.other.os_rtc=&((MBSL_4000FH5_5*)ms.p)->OS_RTC;
-							
-							//load parameter when accessible
-							{
-								if (this->JSONConfig!=NULL){
-									cJSON* json_o=cJSON_GetObjectItemCaseSensitive(this->JSONConfig,"IO");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"Other");
-									json_o=cJSON_GetObjectItemCaseSensitive(json_o,"os rtc");
-									if (cJSON_IsBool(json_o)){
-										this->PARAMETERS.io.other.os_rtc->store(cJSON_IsTrue(json_o),std::memory_order_relaxed);
-									}
-								}
-							}
+							this->rtc.setCPLD((MBSL_4000FH5_5*)(ms.p));
 							break;
 						case KEYBOARD:
 							this->keyboardIndicator.setKeyboard((Keyboard*)ms.p);
@@ -619,31 +604,31 @@ class M12Window{
 					}
 				}
 				this->render();
-				if (this->PARAMETERS.imgui.idle) glfwWaitEventsTimeout(0.05);
+				if (this->ui.idle) glfwWaitEventsTimeout(0.05);
 				else glfwPollEvents();
 			}
 		}
 	private:
 		GLFWwindow* window;
 		Parameters PARAMETERS;
-		const Parameters default_parameters;
-		RAMSelector ram=RAMSelector(RAM_PATH);
-		ROMSelector rom=ROMSelector(ROM_PATH);
-		CharsetSelector charset=CharsetSelector(RESOURCE_PATH);
+		Mailbox* p_mb_circuit;
+		Mailbox* p_mb_video;
+		cJSON* JSONConfig=NULL;
+		AboutM12 about;
+		
 		ThemeSelector THMS=ThemeSelector(THEME_PATH);
 		ThemeNameInput THMNI=ThemeNameInput(THEME_PATH);
 		TranslationTableSelector TTS=TranslationTableSelector(KEYBOARD_PATH);
 		TranslationTableNameInput  TTNI=TranslationTableNameInput(KEYBOARD_PATH);
+		RAMSelector ram=RAMSelector(RAM_PATH);
+		ROMSelector rom=ROMSelector(ROM_PATH);
+		CharsetSelector charset=CharsetSelector(RESOURCE_PATH);
+		
+		RTCConfig rtc;
 		CRTModule CRTOut;
+		AudioIO Audio;
 		KeyboardIndicator keyboardIndicator;
 		KeyboardInput keyboardInput;
-		Mailbox* p_mb_circuit;
-		Mailbox* p_mb_video;
-		UpdateChecker updateChecker;
-		
-		AudioIO Audio;
-		
-		cJSON* JSONConfig=NULL;
 		
 		AutoStartModule AutoStart;
 		PrinterModule Printer;
@@ -652,7 +637,13 @@ class M12Window{
 		RTCMinipaviModule RTCMinipavi;
 		RTCHackerModule RTCHacker;
 		
-		bool transparentMainMenu=false;
+		struct{
+			bool showMainMenu=true;
+			bool transparentMainMenu=false;
+			bool idle=true;
+			int windowPosition[2]={200,200};
+			int windowSize[2]={640,480};
+		} ui;
 		
 		void render(){
 			int width, height;
@@ -669,7 +660,7 @@ class M12Window{
 			ImGui::Shortcut(ImGuiKey_Tab, ImGuiInputFlags_RouteGlobal);
 			ImGui::ShowDemoWindow(NULL);
 			this->Printer.window();
-			if (this->PARAMETERS.imgui.show_menu) this->mainMenuWindow();
+			if (this->ui.showMainMenu) this->mainMenuWindow();
 			if (this->PARAMETERS.debug.eram.mem!=NULL&&this->PARAMETERS.debug.eram.show) memoryWindow("RAM externe",&(this->PARAMETERS.debug.eram));
 			if (this->PARAMETERS.debug.erom.mem!=NULL&&this->PARAMETERS.debug.erom.show) memoryWindow("ROM externe",&(this->PARAMETERS.debug.erom));
 			if (this->PARAMETERS.debug.iram.mem!=NULL&&this->PARAMETERS.debug.iram.show) memoryWindow("RAM interne",&(this->PARAMETERS.debug.iram));
@@ -703,7 +694,7 @@ class M12Window{
 			if (ImGui::BeginPopup("menu_popup")){
 				ImGui::SeparatorText("Menu");
 				if(ImGui::Button("Ouvrir le menu",ImVec2(-1,0))){
-					this->PARAMETERS.imgui.show_menu=true;
+					this->ui.showMainMenu=true;
 					ImGui::CloseCurrentPopup();
 				}
 				this->keyboardInput.PopupVirtualKeyboardWidget();
@@ -736,11 +727,11 @@ class M12Window{
 			menuSize[1]*=0.8;
 			ImGui::SetNextWindowSize(menuSize, ImGuiCond_Always);
 			ImGuiWindowFlags iwf=ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove;
-			if (this->transparentMainMenu){
+			if (this->ui.transparentMainMenu){
 				iwf|=ImGuiWindowFlags_NoBackground;
-				this->transparentMainMenu=false;
+				this->ui.transparentMainMenu=false;
 			}
-			ImGui::Begin("Menu",&(this->PARAMETERS.imgui.show_menu),iwf);
+			ImGui::Begin("Menu",&(this->ui.showMainMenu),iwf);
 			if (ImGui::BeginTabBar("MenuTabBar", ImGuiTabBarFlags_None)){
 				
 				if (ImGui::BeginTabItem("Emulation")){
@@ -851,16 +842,12 @@ class M12Window{
 					this->Audio.defaultAudio.widget();
 					
 					ImGui::SeparatorText("Vidéo");
-					this->transparentMainMenu=this->CRTOut.widget();
+					this->ui.transparentMainMenu=this->CRTOut.widget();
 					
 					this->keyboardIndicator.widget();
 					
 					ImGui::SeparatorText("Divers");
-					if (this->PARAMETERS.io.other.os_rtc!=NULL){
-						bool os_rtc=this->PARAMETERS.io.other.os_rtc->load(std::memory_order_relaxed);
-						ImGui::Checkbox("Utiliser la date de l'ordinateur pour l'horloge temps réel",&(os_rtc));
-						this->PARAMETERS.io.other.os_rtc->store(os_rtc,std::memory_order_relaxed);
-					}
+					this->rtc.widget();
 					this->AutoStart.widget();
 					
 					ImGui::EndChild();
@@ -874,7 +861,7 @@ class M12Window{
 					ImGui::Indent();
 					ImGui::SliderFloat("##DPI", &(ImGui::GetStyle().FontScaleDpi), 1., 4., "%.2f");
 					ImGui::Unindent();
-					ImGui::Checkbox("Rafraichissement d'image dynamique",&(this->PARAMETERS.imgui.idle));
+					ImGui::Checkbox("Rafraichissement d'image dynamique",&(this->ui.idle));
 					
 					bool fullscreen=glfwGetWindowMonitor(this->window)!=NULL;
 					if (ImGui::Checkbox("Plein écran",&fullscreen)){
@@ -940,28 +927,7 @@ class M12Window{
 					ImGui::EndTabItem();
 				}
 				if (ImGui::BeginTabItem("À propos")){
-					ImGui::BeginChild("Child", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None, ImGuiWindowFlags_None);
-					
-					ImGui::Text("%s (ver.:%s)",this->PARAMETERS.info.title,this->PARAMETERS.info.version);
-					this->updateChecker.widget();
-					ImGui::SeparatorText("Développeurs");
-					ImGui::Text("%s",this->PARAMETERS.info.programmers);
-					ImGui::SeparatorText("Bibliothèques");
-					for (License l:this->PARAMETERS.info.lib_licenses){
-						if (ImGui::TreeNode(l.title)){
-							ImGui::TextUnformatted(l.content);
-							ImGui::TreePop();
-						}
-					}
-					ImGui::SeparatorText("Polices de caractères");
-					for (License l:this->PARAMETERS.info.font_licenses){
-						if (ImGui::TreeNode(l.title)){
-							ImGui::TextUnformatted(l.content);
-							ImGui::TreePop();
-						}
-					}
-					
-					ImGui::EndChild();
+					this->about.widget();
 					ImGui::EndTabItem();
 				}
 			
@@ -971,12 +937,12 @@ class M12Window{
 		}
 		
 		void setWindowFullscreen(){
-			glfwGetWindowPos(this->window,&(this->PARAMETERS.imgui.window_position[0]),&(this->PARAMETERS.imgui.window_position[1]));
-			glfwGetWindowSize(this->window,&(this->PARAMETERS.imgui.window_size[0]),&(this->PARAMETERS.imgui.window_size[1]));
+			glfwGetWindowPos(this->window,&(this->ui.windowPosition[0]),&(this->ui.windowPosition[1]));
+			glfwGetWindowSize(this->window,&(this->ui.windowSize[0]),&(this->ui.windowSize[1]));
 			
 			//choose fullscreen monitor workaround (https://github.com/glfw/glfw/issues/1699)
-			int window_center[2]={this->PARAMETERS.imgui.window_position[0]+this->PARAMETERS.imgui.window_size[0]/2,
-								  this->PARAMETERS.imgui.window_position[1]+this->PARAMETERS.imgui.window_size[1]/2};
+			int window_center[2]={this->ui.windowPosition[0]+this->ui.windowSize[0]/2,
+								  this->ui.windowPosition[1]+this->ui.windowSize[1]/2};
 			int count;
 			GLFWmonitor** monitors = glfwGetMonitors(&count);
 			GLFWmonitor* monitor=NULL;
@@ -999,7 +965,7 @@ class M12Window{
 			glfwSetWindowMonitor(this->window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
 		}
 		void setWindowWindowed(){
-			glfwSetWindowMonitor(this->window, NULL, this->PARAMETERS.imgui.window_position[0], this->PARAMETERS.imgui.window_position[1], this->PARAMETERS.imgui.window_size[0], this->PARAMETERS.imgui.window_size[1], 0);
+			glfwSetWindowMonitor(this->window, NULL, this->ui.windowPosition[0], this->ui.windowPosition[1], this->ui.windowSize[0], this->ui.windowSize[1], 0);
 		}
 		
 		void takeScreenshot(){
@@ -1033,9 +999,6 @@ class M12Window{
 			//free(path);
 		}
 		
-		static void error_callback(int error, const char* description){
-			fprintf(stderr, "Error: %s\n", description);
-		}
 		static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods){
 			M12Window* p_M12Window=(M12Window*)glfwGetWindowUserPointer(window);
 			
@@ -1044,7 +1007,7 @@ class M12Window{
 				unsigned char vkey=p_M12Window->keyboardInput.InputTranslate(window,key,action);
 				switch (vkey){
 					case KeyboardInput::M12_SPECIAL_MENU:
-						p_M12Window->PARAMETERS.imgui.show_menu=!p_M12Window->PARAMETERS.imgui.show_menu;
+						p_M12Window->ui.showMainMenu=!p_M12Window->ui.showMainMenu;
 						break;
 					case KeyboardInput::M12_SPECIAL_SCREENSHOT:
 						p_M12Window->takeScreenshot();

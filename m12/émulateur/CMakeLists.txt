@@ -453,7 +453,6 @@ target_sources(m12
 		src/main_video.cpp
 		
 		src/desktop/data_path.cpp
-		src/io/FileAccess.cpp
 		src/desktop/window_creation.cpp
 		src/desktop/check_update.cpp
 		
@@ -490,6 +489,7 @@ target_sources(m12
 		include/video/FileSelector.h
 		include/video/UpdateChecker.h
 		include/video/MemoryWindow.h
+		include/video/AboutM12.h
 		include/UIStyleColors.h
 		
 		include/circuit/clocks.h
@@ -508,12 +508,15 @@ target_sources(m12
 		include/circuit/DIN5/MinitelNetwork.h
 		include/circuit/DIN5/vdt.h
 		include/circuit/RTC/RTCNetwork.h
-		include/circuit/AudioInterface.h
-		include/circuit/VideoInterface.h
+		
 		include/circuit/debug/dbg_80C32.h
 		include/circuit/debug/dbg_TS9347.h
 		include/circuit/debug/decomp_m12_rom.h
 		include/circuit/debug/IOLogger.h
+		
+		include/circuit/AudioInterface.h
+		include/circuit/VideoInterface.h
+		include/circuit/MemoryManagerInterface.h
 		
 		include/modules/MinitelNetworkModules.h
 		include/modules/RTCNetworkModules.h
@@ -523,11 +526,10 @@ target_sources(m12
 		include/io/KeyboardInput.h
 		include/io/NotificationServer.h
 		include/io/AudioIO.h
-		include/io/FileAccess.h
-		include/circuit/MemoryManagerInterface.h
 		include/io/CharsetSelector.h
 		include/io/ROMSelector.h
 		include/io/RAMSelector.h
+		include/io/RTCConfig.h
 		
 		include/icon/M12_icon_square.png.h
 		

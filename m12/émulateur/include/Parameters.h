@@ -1,10 +1,7 @@
 #ifndef PARAMETERS_H
 #define PARAMETERS_H
 
-#include "license.h"
 #include "GlobalState.h"
-
-#include "miniaudio/miniaudio.h"
 
 struct imguiMemoryView{
 	int mem_size=0;
@@ -70,19 +67,6 @@ struct imguiTS7514REGView{
 	unsigned char* RHDL=NULL;
 	unsigned char* RPRX=NULL;
 };
-struct P_ImGui{
-	bool show_menu=true;
-	bool idle=true;
-	int window_position[2]={200,200};
-	int window_size[2]={640,480};
-	
-};
-struct P_Other{
-	std::atomic_bool* os_rtc=NULL;
-};
-struct P_IO{
-	P_Other other;
-};
 struct P_Debug{
 	imguiMemoryView eram;
 	imguiMemoryView iram;
@@ -92,40 +76,9 @@ struct P_Debug{
 	imguiTS9347REGView vreg;
 	imguiTS7514REGView mreg;
 };
-struct P_Info{
-	static constexpr char title[]="Minitel 12 Philips";
-	static constexpr char version[]=M12_VERSION;
-	static constexpr char programmers[]="Yves Landemarre";
-	constexpr static License lib_licenses[]={
-		{lib_imgui,license_imgui},
-		{lib_glfw,license_glfw},
-		{lib_miniaudio,license_miniaudio},
-		{lib_cjson,license_cjson},
-		{lib_ixwebsocket,license_ixwebsocket},
-#ifdef M12_USE_LIBRESSL
-		{lib_libressl,license_libressl},
-#endif
-#ifdef M12_USE_OPENSSL
-		{lib_openssl,license_openssl},
-#endif
-#ifdef M12_USE_MBEDTLS
-		{lib_mbedtls,license_mbedtls},
-#endif
-#if defined(__MINGW64__) || defined(__MINGW32__)
-	{lib_mingw64,license_mingw64},
-#endif
-	};
-	License font_licenses[2]={
-		{font_proggyclean,license_proggyclean},
-		{font_fontawesome,license_fontawesome}
-	};
-};
 struct Parameters{
 	GlobalState* p_gState=NULL;
-	P_ImGui imgui;
-	P_IO io;
 	P_Debug debug;
-	P_Info info;
 };
 
 #endif
