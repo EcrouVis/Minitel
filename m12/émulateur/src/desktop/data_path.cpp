@@ -75,6 +75,9 @@ void setLocalDirectoryExe(){
 #if defined(unix) || defined(__unix__)
 void setupWorkingDirectory(){
 	std::filesystem::path wd;
+#ifdef M12_IN_PLACE_WORKING_DIRECTORY
+	wd=std::filesystem::path("./../share/M12");
+#else
 	const char* data = getenv("XDG_DATA_HOME");
 	if (data!=NULL){
 		wd=std::filesystem::path(data);
@@ -90,9 +93,7 @@ void setupWorkingDirectory(){
 	}
 	wd=wd.make_preferred();
 	std::filesystem::create_directories(wd);
-
-	//if appimage ensure that the included files are installed (Bz6 ROM + default charset)
-#ifdef M12_APPIMAGE
+	
 	std::filesystem::path ro_path=std::filesystem::path("./../share/M12");
 	if (std::filesystem::exists(ro_path)&&std::filesystem::is_directory(ro_path)){
 		std::filesystem::copy(
@@ -102,13 +103,14 @@ void setupWorkingDirectory(){
 		);
 	}
 #endif
-	
 	std::filesystem::current_path(wd);
 }
 #elif defined(_WIN32)
 void setupWorkingDirectory(){
 	std::filesystem::path wd;
-#ifdef M12_INSTALLED
+#ifdef M12_IN_PLACE_WORKING_DIRECTORY
+	wd=std::filesystem::path("./data");
+#else
 	TCHAR data[MAX_PATH];
 	if ( !SUCCEEDED( SHGetFolderPath( NULL, CSIDL_LOCAL_APPDATA, NULL, 0, data ) ) ) exit(-1);
 	wd=std::filesystem::path(data);
@@ -124,9 +126,6 @@ void setupWorkingDirectory(){
 			std::filesystem::copy_options::skip_existing|std::filesystem::copy_options::recursive
 		);
 	}
-	
-#else
-	wd=std::filesystem::path("./data");
 #endif
 	std::filesystem::current_path(wd);
 }

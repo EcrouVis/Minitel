@@ -46,12 +46,11 @@ if (NOT USE_EXISTING_GLFW_LIB)
 	set(CACHE{GLFW_TAG} TYPE STRING HELP "Version tag to use for GLFW" VALUE "master")
 endif()
 
+option(USE_LOCAL_WORKING_DIRECTORY "Use a local working directory (ex: portable Windows executable)" Off)
 if (LINUX)
-	option(APPIMAGE_BUILD "Build for an AppImage" On)
 	option(APPIMAGE_INCLUDE_SHARED_LIBS "Include shared libraries for the Appimage (C, C++ and OpenSSL)" Off)
 endif()
 if (WIN32)
-	option(PORTABLE_BUILD "Build a portable executable" On)
 	option(USE_WINMAIN "Use WinMain instead of main for program entry point - disable stdout" On)
 	set(CACHE{WINDOWS_VERSION} TYPE STRING HELP "Windows version (Windows 7 by default)" VALUE "0x0601")
 endif()
@@ -133,17 +132,10 @@ if (DEBUG_80C32)
 	)
 endif()
 
-if (LINUX AND APPIMAGE_BUILD)
+if (USE_LOCAL_WORKING_DIRECTORY)
 	list(APPEND 
 		OPT_DEF
-			M12_APPIMAGE
-	)
-endif()
-
-if (WIN32 AND NOT PORTABLE_BUILD)
-	list(APPEND 
-		OPT_DEF
-			M12_INSTALLED
+			M12_IN_PLACE_WORKING_DIRECTORY
 	)
 endif()
 
