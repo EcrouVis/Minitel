@@ -220,13 +220,17 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	};
 	cpld.subscribePIO(std::cref(CPLDIObus));
 	
-	auto RSTwire=[&uc,p_mb_video,p_gState,&eram,&erom,&kb,&rammm,&rommm](bool b){
+	auto RSTwire=[&uc,p_mb_video,p_gState,&eram,&erom,&kb,&modem,&rammm,&rommm](bool b){
 		static bool bp=true;
 		if ((!b)&&bp){
 			p_gState->minitelOn.store(true,std::memory_order_release);
 			
 			if (rommm!=NULL) rommm->loadMemory(erom.eROM);
 			if (rammm!=NULL) rammm->loadMemory(eram.RAM);
+			
+			modem.Reset();
+			
+			kb.Reset();
 			
 			//printf("reboot\n");
 			thread_message ms_p_notif;
@@ -240,8 +244,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 			//printf("power down\n");
 			
 			if (rammm!=NULL) rammm->saveMemory(eram.RAM);
-			
-			kb.Reset();
 			
 			p_gState->minitelOn.store(false,std::memory_order_release);
 		}
@@ -322,7 +324,7 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 	
 	//mailbox
 	
-	auto checkMB=[p_mb_circuit,&modem,&wt,&CLKs,p_gState,&rtcn,&smn,&vio,&auo,&chmm,&video,&rommm,&rammm](){
+	auto checkMB=[p_mb_circuit,&wt,&CLKs,p_gState,&rtcn,&smn,&vio,&auo,&chmm,&video,&rommm,&rammm](){
 		//pause_emu=p_gState->stepByStep.load(std::memory_order_relaxed);
 		if (!p_gState->stepByStep.load(std::memory_order_relaxed)) CLKs.setPause(false);
 		thread_message ms;
@@ -335,7 +337,6 @@ void thread_circuit_main(Mailbox* p_mb_circuit,Mailbox* p_mb_video,GlobalState* 
 					break;
 				case EMU_OFF:
 					//wait RST signal before saving the ram
-					modem.Reset();
 					wt.PWRChangeIn(false);
 					break;
 				case EMU_NEXT_STEP:
