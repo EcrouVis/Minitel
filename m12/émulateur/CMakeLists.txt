@@ -48,6 +48,7 @@ endif()
 
 if (LINUX)
 	option(APPIMAGE_BUILD "Build for an AppImage" On)
+	option(APPIMAGE_INCLUDE_SHARED_LIBS "Include shared libraries for the Appimage (C, C++ and OpenSSL)" Off)
 endif()
 if (WIN32)
 	option(PORTABLE_BUILD "Build a portable executable" On)
@@ -616,6 +617,19 @@ elseif(LINUX)
 	#AppImage specific
 	set(CPACK_PACKAGE_ICON "${CMAKE_PROJECT_NAME}.svg")
 	set(CPACK_APPIMAGE_TOOL_EXECUTABLE appimagetool-x86_64.AppImage)
+	if (APPIMAGE_INCLUDE_SHARED_LIBS)
+		install(CODE [[
+			file(GET_RUNTIME_DEPENDENCIES
+				EXECUTABLES $<TARGET_FILE:m12>
+				RESOLVED_DEPENDENCIES_VAR resolved_deps
+			)
+			foreach(dep ${resolved_deps})
+				file(COPY ${dep} DESTINATION ${CMAKE_INSTALL_PREFIX}/lib)
+				file(REAL_PATH ${dep} resolved_dep_path)
+				file(COPY ${resolved_dep_path} DESTINATION ${CMAKE_INSTALL_PREFIX}/lib)
+			endforeach()
+		]])
+	endif()
 	
 	#DEB specific
 	set(CPACK_DEBIAN_PACKAGE_NAME "${CMAKE_PROJECT_NAME}${PROJECT_NAME_SUFFIX}")
@@ -626,6 +640,7 @@ elseif(LINUX)
 	set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "Emulateur du Minitel 12 Philips")
 	set(CPACK_DEBIAN_PACKAGE_SECTION "games")
 	set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/EcrouVis/Minitel")
+	set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS On)
 endif()
 
 set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}${PROJECT_NAME_SUFFIX}-${CMAKE_PROJECT_VERSION}-${CPU_ARCHITECTURE}")
